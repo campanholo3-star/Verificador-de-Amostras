@@ -1,0 +1,30 @@
+# Cache e artefatos Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# Configurações locais e atalhos específicos deste PC
+config.json
+*.lnk
+
+# Dados de amostras e planilhas (segurança / privacidade)
+*.csv
+*.dat
+*.xlsx
+*.xls
+*.xlsm
+*.tmp
+~$*
+
+# Sistema operacional e editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
