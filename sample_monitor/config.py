@@ -4,10 +4,31 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import json
+import os
 from pathlib import Path
+import sys
 from typing import Any
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
+
+def get_resource_path(relative_name: str) -> Path:
+    """Resolve caminho de recursos embutidos (PyInstaller _MEIPASS ou raiz do projeto)."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    base = Path(meipass) if meipass else Path(__file__).resolve().parent.parent
+    return base / relative_name
+
+
+def _resolve_default_config_path() -> Path:
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        candidate = exe_dir / "config.json"
+        if os.access(exe_dir, os.W_OK):
+            return candidate
+        appdata = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return Path(appdata) / "VerificadorDeAmostras" / "config.json"
+    return Path(__file__).resolve().parent.parent / "config.json"
+
+
+DEFAULT_CONFIG_PATH = _resolve_default_config_path()
 
 
 @dataclass
@@ -67,6 +88,7 @@ def load_settings(path: Path = DEFAULT_CONFIG_PATH) -> AppSettings:
 def save_settings(settings: AppSettings, path: Path = DEFAULT_CONFIG_PATH) -> None:
     """Salva configurações no arquivo JSON."""
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps(asdict(settings), indent=2, ensure_ascii=False),
             encoding="utf-8",

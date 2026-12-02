@@ -2,14 +2,13 @@
 
 Aplicativo Desktop Windows para acompanhar em tempo real a sequência de amostras (Soja, Leite, Silagem) salvas pelos equipamentos espectrais em pastas com arquivos Excel/CSV (`.xlsx`, `.xls`, `.xlsm`, `.csv`).
 
-## Como usar neste PC ou em outros PCs (via Google Drive)
+## Instalação rápida em outros computadores (sem precisar de Python)
 
-Esta pasta é **portátil** — você pode copiá-la para o Google Drive e baixá-la em qualquer outro notebook Windows:
+1. Baixe a pasta (via **GitHub** `Code -> Download ZIP` ou **Google Drive**).
+2. Para **instalar com atalhos automáticos** (Área de Trabalho e Menu Iniciar), dê um duplo clique em **`Instalar_Verificador.bat`**.
+3. Ou, se preferir rodar direto de forma portátil sem instalar, dê um duplo clique em **`Verificador de Amostras.exe`**.
 
-1. **Requisito único no PC**: ter o **Python 3.10+** instalado (não precisa instalar bibliotecas extras).
-2. **Atalho com ícone**:
-   - Nesta pasta já existe o atalho **`Verificador de Amostras.lnk`** com o ícone **`verificador.ico`** anexado — você pode arrastá-lo ou copiá-lo para a Área de Trabalho neste PC.
-   - Em outro PC (após baixar do Google Drive), dê um duplo clique em **`Criar_Atalho_Area_de_Trabalho.bat`** para atualizar automaticamente o atalho com o ícone na pasta e na Área de Trabalho daquele computador.
+*(Caso queira rodar diretamente pelo código-fonte Python 3.10+, use **`Iniciar_Verificador.bat`** ou **`Criar_Atalho_Area_de_Trabalho.bat`**.)*
 
 ## Operação no dia a dia
 

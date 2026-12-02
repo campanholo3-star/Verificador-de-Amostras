@@ -17,7 +17,7 @@ from typing import Callable
 import wave
 
 from .analyzer import AnalysisConfig, AnalysisResult, SUPPORTED_EXTENSIONS, analyze_folder
-from .config import AppSettings, DEFAULT_CONFIG_PATH, load_settings, save_settings
+from .config import AppSettings, DEFAULT_CONFIG_PATH, get_resource_path, load_settings, save_settings
 from .sequence import ExtractionMode, parse_sequence_spec
 from .ui_floating import FloatingMonitorWidget
 from .watcher import FolderWatcher
@@ -399,7 +399,7 @@ class SampleVerifierApp(tk.Tk):
         self.configure(bg="#0B1120")
 
         self._app_icon_photo = None
-        icon_path = Path(__file__).resolve().parent.parent / "verificador.ico"
+        icon_path = get_resource_path("verificador.ico")
         if icon_path.exists():
             try:
                 self.iconbitmap(str(icon_path))
