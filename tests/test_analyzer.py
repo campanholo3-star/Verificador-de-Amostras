@@ -235,6 +235,48 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(res.current_sample, "1002")
             self.assertEqual(len(res.all_seen_filenames), 21)
 
+    def _read_samples(self, folder: Path, order: list[int], files: int = 7) -> None:
+        t = 1_700_000_000.0
+        for sample in order:
+            for i in range(files):
+                _touch_with_order(folder, f"{sample}_x_{i}.csv", t)
+                t += 1.0
+
+    def _sequential_cfg(self) -> AnalysisConfig:
+        return AnalysisConfig(
+            spec=parse_sequence_spec("664"),
+            extraction_mode="first_block",
+            min_files_per_sample=7,
+            max_files_per_sample=7,
+        )
+
+    def test_skipped_sample_is_flagged_while_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._read_samples(folder, [664, 665, 667])
+            res = analyze_folder(folder, self._sequential_cfg())
+            alerts = [a for a in res.alerts if a.kind == "sequence_break"]
+            self.assertEqual(len(alerts), 1)
+            self.assertIn("666", alerts[0].detail)
+
+    def test_missing_sample_read_later_clears_the_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._read_samples(folder, [664, 665, 667, 666])
+            res = analyze_folder(folder, self._sequential_cfg())
+            self.assertFalse(res.has_error, [a.title for a in res.alerts])
+            late = next(r for r in res.samples if r.display_id == "666")
+            self.assertEqual(late.status, "ok")
+            self.assertIn("depois", late.note.lower())
+
+    def test_sample_read_twice_is_still_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._read_samples(folder, [664, 665, 666])
+            _touch_with_order(folder, "664_x_9.csv", 1_800_000_000.0)
+            res = analyze_folder(folder, self._sequential_cfg())
+            self.assertTrue(any(a.kind == "repetition" for a in res.alerts))
+
     def test_incompatible_prefix_range_raises_error(self) -> None:
         with self.assertRaises(ValueError):
             parse_sequence_spec("1000", end_text="AN005")
@@ -256,10 +298,9 @@ class AnalyzerTests(unittest.TestCase):
                 t += 1.0
 
             spec = parse_sequence_spec("1000")
-            # Antes de corrigir: acusa ordem trocada
+            # A 1002 foi lida depois da 1003: a faltante foi lida, então já não é erro
             res_before = analyze_folder(folder, AnalysisConfig(spec=spec, min_files_per_sample=7, max_files_per_sample=7))
-            self.assertTrue(res_before.has_error)
-            self.assertTrue(any(a.kind == "sequence_break" for a in res_before.alerts))
+            self.assertFalse(res_before.has_error)
 
             # Após clicar Corrigir: consolida 1000..1003 pela ordem do nome
             corrected_set = res_before.all_seen_filenames

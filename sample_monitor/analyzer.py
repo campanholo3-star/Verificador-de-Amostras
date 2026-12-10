@@ -233,6 +233,7 @@ def analyze_folder(folder: Path | str, config: AnalysisConfig) -> AnalysisResult
     live_events: list[tuple[int, str, str]] = []
     chronological_distinct: list[int] = []
     reappeared_indices: set[int] = set()
+    late_filled_indices: set[int] = set()
     total_sample_files = 0
 
     is_automatic = config.sequence_mode == "automatic"
@@ -426,19 +427,9 @@ def analyze_folder(folder: Path | str, config: AnalysisConfig) -> AnalysisResult
                 elif not is_automatic and (
                     (step_dir > 0 and idx < prev_idx) or (step_dir < 0 and idx > prev_idx)
                 ):
-                    reappeared_indices.add(idx)
-                    alerts.append(
-                        AlertItem(
-                            kind="sequence_break",
-                            title="Ordem trocada na sequência",
-                            detail=(
-                                f"Amostra {disp_id} foi salva após {display_by_index[prev_idx]} "
-                                f"({fname})."
-                            ),
-                            sample_id=disp_id,
-                            filename=fname,
-                        )
-                    )
+                    # Amostra que ainda não tinha sido lida e chega depois de uma posterior:
+                    # era a faltante sendo lida (a correção prevista), então não é erro.
+                    late_filled_indices.add(idx)
             chronological_distinct.append(idx)
         seen_indices.add(idx)
 
@@ -611,7 +602,7 @@ def analyze_folder(folder: Path | str, config: AnalysisConfig) -> AnalysisResult
                 )
         else:
             status = "ok"
-            note = "Completa"
+            note = "Lida depois (estava faltando)" if idx in late_filled_indices else "Completa"
 
         sample_records.append(
             SampleRecord(
