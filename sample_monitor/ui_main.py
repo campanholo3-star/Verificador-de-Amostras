@@ -34,7 +34,6 @@ from .dialogs import (
     ConfirmCombineDialog,
     ConfirmRepeatDialog,
     ConfirmRepeatManyDialog,
-    ConfirmResetDialog,
 )
 from .ui_floating import FloatingMonitorWidget
 from .watcher import FolderWatcher
@@ -680,23 +679,7 @@ class SampleVerifierApp(tk.Tk):
             cursor="hand2",
             command=self._verify_once_manual,
         )
-        self._btn_verify_now.pack(side="left", padx=(0, 8))
-
-        self._btn_reset = tk.Button(
-            controls_box,
-            text="Reset",
-            font=(self._FONT, 10, "bold"),
-            fg="#FEF2F2",
-            bg="#991B1B",
-            activebackground="#DC2626",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=16,
-            pady=9,
-            cursor="hand2",
-            command=self._handle_reset,
-        )
-        self._btn_reset.pack(side="left", padx=(0, 14))
+        self._btn_verify_now.pack(side="left", padx=(0, 14))
 
         self._toggle = AnimatedToggle(controls_box, initial_state=False, on_toggle=self._handle_toggle)
         self._toggle.pack(side="left")
@@ -758,12 +741,12 @@ class SampleVerifierApp(tk.Tk):
 
         self._btn_panel_blank = tk.Button(
             strip,
-            text="Confirmar Branco",
+            text="Reset",
             font=(self._FONT, 10, "bold"),
-            fg="#0F172A",
-            bg="#F8FAFC",
-            activebackground="#E2E8F0",
-            activeforeground="#0F172A",
+            fg="#FFFFFF",
+            bg="#DC2626",
+            activebackground="#B91C1C",
+            activeforeground="#FFFFFF",
             disabledforeground="#64748B",
             bd=0,
             padx=14,
@@ -994,7 +977,7 @@ class SampleVerifierApp(tk.Tk):
         opts_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
         for var, label in (
             (self.var_filter_start, "Ignorar amostras anteriores ao início do lote"),
-            (self.var_only_new, "Contar apenas arquivos novos após ligar ou Reset"),
+            (self.var_only_new, "Contar apenas arquivos novos após ligar"),
             (self.var_warn_unrec, "Alertar arquivos não identificados na pasta"),
             (self.var_sound, "Emitir som ao detectar erro"),
         ):
@@ -1180,13 +1163,13 @@ class SampleVerifierApp(tk.Tk):
                 text=f"Fazer o Branco · {since_blank} de {interval}",
                 fg="#FBBF24",
             )
-            self._btn_panel_blank.configure(state="normal", bg="#FDE047", fg="#78350F")
+            self._btn_panel_blank.configure(state="normal", bg="#DC2626", fg="#FFFFFF")
         else:
             self._lbl_panel_blank_status.configure(
                 text=f"Faltam {remaining} · {since_blank} de {interval}",
                 fg="#CBD5E1",
             )
-            self._btn_panel_blank.configure(state="normal", bg="#F8FAFC", fg="#0F172A")
+            self._btn_panel_blank.configure(state="normal", bg="#DC2626", fg="#FFFFFF")
 
     def _build_analysis_config(self, check_batch_end: bool = False) -> AnalysisConfig:
         settings = self._current_settings()
@@ -1280,33 +1263,6 @@ class SampleVerifierApp(tk.Tk):
             self._close_floating_widget()
             self._save_current_settings()
             self._set_footer("Monitoramento desligado (OFF).", is_error=False)
-
-    def _handle_reset(self) -> None:
-        dialog = ConfirmResetDialog(self)
-        if not dialog.confirmed:
-            return
-
-        folder_path = Path(self._clean_folder_str())
-        settings = self._current_settings()
-        if settings.only_new_files_mode and folder_path.exists():
-            self._ignored_baseline = self._snapshot_folder_filenames(folder_path)
-        else:
-            self._ignored_baseline = frozenset()
-
-        self._corrected_files = frozenset()
-        self._floating_muted_alerts.clear()
-        self._just_corrected = False
-        self._last_alert_signature = ()
-        self._last_result = None
-        self._blank_baseline_completed = 0
-        self._save_current_settings()
-
-        if self._toggle.is_on:
-            self._run_analysis_and_update()
-        else:
-            self._clear_display()
-
-        self._set_footer("Contagem e alertas resetados.", is_error=False)
 
     def _verify_once_manual(self) -> None:
         folder_str = self._clean_folder_str()

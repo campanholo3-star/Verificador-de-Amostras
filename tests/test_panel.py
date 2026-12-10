@@ -69,8 +69,20 @@ class PanelTabsTests(unittest.TestCase):
 
     def test_header_controls_stay_outside_tabs(self) -> None:
         app = self.app
-        for name in ("_toggle", "_btn_reset", "_btn_verify_now"):
+        for name in ("_toggle", "_btn_verify_now"):
             self.assertFalse(_inside(getattr(app, name), app._notebook), name)
+
+    def test_header_has_no_reset_button(self) -> None:
+        self.assertFalse(hasattr(self.app, "_btn_reset"))
+
+    def test_blank_button_is_a_red_reset(self) -> None:
+        btn = self.app._btn_panel_blank
+        self.assertEqual(btn.cget("text"), "Reset")
+        self.app._update_panel_blank_card(3, 1, 2)
+        self.assertEqual(btn.cget("bg"), "#DC2626")
+        self.app._update_panel_blank_card(3, 3, 0)
+        self.assertEqual(btn.cget("bg"), "#DC2626")
+        self.assertEqual(btn.cget("text"), "Reset")
 
     def test_extraction_combo_has_friendly_labels(self) -> None:
         values = list(self.app._combo_ext.cget("values"))
