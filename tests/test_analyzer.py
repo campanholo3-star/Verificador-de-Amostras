@@ -297,6 +297,179 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(res_next.current_sample, "1004")
             self.assertEqual(res_next.total_samples, 5)
 
+    def test_automatic_mode_accepts_random_alphanumeric_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            t = 1_700_000_000.0
+            for sid in ("1050", "AB12", "1003"):
+                for sensor in range(1, 7):
+                    _touch_with_order(folder, f"{sid}_Amostra_S{sensor}.csv", t)
+                    t += 2.0
+
+            res = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=6,
+                    max_files_per_sample=6,
+                ),
+            )
+            self.assertFalse(res.has_error)
+            self.assertEqual(res.total_samples, 3)
+            self.assertEqual(res.completed_samples, 3)
+            self.assertEqual(res.previous_sample, "AB12")
+            self.assertEqual(res.current_sample, "1003")
+            self.assertEqual(len(res.problem_samples), 0)
+
+    def test_automatic_mode_detects_incomplete_repeat_and_combine(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            t = 1_700_000_000.0
+            # 1050 com 6/11 arquivos, seguida por 1003 com 11/11 arquivos e um combine
+            for sensor in range(1, 7):
+                _touch_with_order(folder, f"1050_Leite_S{sensor}.csv", t)
+                t += 2.0
+            for sensor in range(1, 12):
+                _touch_with_order(folder, f"1003_Leite_S{sensor}.csv", t)
+                t += 2.0
+            _touch_with_order(folder, "1003_Leite_combine.csv", t)
+
+            res = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=11,
+                    max_files_per_sample=11,
+                ),
+            )
+            self.assertTrue(res.has_error)
+            self.assertEqual(res.total_samples, 2)
+            self.assertEqual(res.completed_samples, 1)
+            self.assertEqual(len(res.extra_flagged_files), 1)
+            self.assertEqual([s.display_id for s in res.problem_samples], ["1050"])
+
+            # Agora remove combine e completa 1050 repetindo mais 5 arquivos -> excesso/repetição? Não, volta a 11;
+            # vamos testar repetição explícita (12 arquivos em 1003)
+            (folder / "1003_Leite_combine.csv").unlink()
+            for sensor in range(7, 12):
+                _touch_with_order(folder, f"1050_Leite_S{sensor}.csv", t + sensor)
+            _touch_with_order(folder, "1003_Leite_extra.csv", t + 30.0)
+
+            res2 = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=11,
+                    max_files_per_sample=11,
+                ),
+            )
+            self.assertTrue(res2.has_error)
+            self.assertEqual(res2.completed_samples, 1)
+            self.assertEqual([s.display_id for s in res2.problem_samples], ["1003"])
+
+    def test_inno_five_of_seven_premature_average_and_stale_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            t = 1_700_000_000.0
+            # Amostra 08 concluída (7/7)
+            for r in range(1, 4):
+                _touch_with_order(folder, f"08_Leite_{r}.csv", t)
+                _touch_with_order(folder, f"08_Leite_{r}.dat", t + 0.2)
+                t += 1.0
+            _touch_with_order(folder, "08_Leite_average.csv", t)
+            t += 5.0
+
+            # Amostra 015 com apenas 4 arquivos sem average ainda
+            for r in range(1, 3):
+                _touch_with_order(folder, f"015_Leite_{r}.csv", t)
+                _touch_with_order(folder, f"015_Leite_{r}.dat", t + 0.2)
+                t += 1.0
+
+            # 1) Dentro da janela de espera (4s após último arquivo): ainda em andamento
+            res_wait = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=7,
+                    max_files_per_sample=7,
+                    stale_incomplete_seconds=12.0,
+                    reference_time=t + 4.0,
+                ),
+            )
+            self.assertFalse(res_wait.has_error)
+            self.assertTrue(res_wait.has_in_progress)
+            self.assertEqual(res_wait.completed_samples, 1)
+
+            # 2) Após inatividade >= 12s sem chegar o restante: aponta incompleta (4/7)
+            res_stale = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=7,
+                    max_files_per_sample=7,
+                    stale_incomplete_seconds=12.0,
+                    reference_time=t + 13.0,
+                ),
+            )
+            self.assertTrue(res_stale.has_error)
+            self.assertFalse(res_stale.has_in_progress)
+            self.assertEqual([s.display_id for s in res_stale.problem_samples], ["015"])
+
+            # 3) Chegou _average prematuro dando 5/7: aponta erro mesmo com janela curta (2.5s)
+            _touch_with_order(folder, "015_Leite_average.csv", t + 1.0)
+            res_avg = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=7,
+                    max_files_per_sample=7,
+                    stale_incomplete_seconds=12.0,
+                    reference_time=t + 3.5,
+                ),
+            )
+            self.assertTrue(res_avg.has_error)
+            self.assertEqual([s.display_id for s in res_avg.problem_samples], ["015"])
+
+            # 4) Se os 2 arquivos restantes chegarem depois, recupera e conclui 7/7
+            _touch_with_order(folder, "015_Leite_3.csv", t + 4.0)
+            _touch_with_order(folder, "015_Leite_3.dat", t + 4.2)
+            res_ok = analyze_folder(
+                folder,
+                AnalysisConfig(
+                    spec=None,
+                    sequence_mode="automatic",
+                    min_files_per_sample=7,
+                    max_files_per_sample=7,
+                    stale_incomplete_seconds=12.0,
+                    reference_time=t + 20.0,
+                ),
+            )
+            self.assertFalse(res_ok.has_error)
+            self.assertFalse(res_ok.has_in_progress)
+            self.assertEqual(res_ok.completed_samples, 2)
+
+    def test_blank_progress_countdown_and_reset(self) -> None:
+        from sample_monitor.config import AppSettings, compute_blank_progress
+
+        self.assertEqual(AppSettings().blank_interval_samples, 15)
+        self.assertEqual(compute_blank_progress(0, 15, 0), (0, 15, 0))
+        self.assertEqual(compute_blank_progress(14, 15, 0), (14, 1, 0))
+        self.assertEqual(compute_blank_progress(15, 15, 0), (15, 0, 0))
+        self.assertEqual(compute_blank_progress(17, 15, 0), (17, 0, 0))
+        # Após confirmar branco na amostra 15 -> reinicia contagem para 15
+        self.assertEqual(compute_blank_progress(15, 15, 15), (0, 15, 15))
+        self.assertEqual(compute_blank_progress(20, 15, 15), (5, 10, 15))
+        # Se alguma amostra foi excluída via Repetir e o total caiu abaixo da baseline, ajusta baseline
+        self.assertEqual(compute_blank_progress(10, 15, 15), (0, 15, 10))
+        # Desativado quando intervalo = 0
+        self.assertEqual(compute_blank_progress(10, 0, 0), (0, 0, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

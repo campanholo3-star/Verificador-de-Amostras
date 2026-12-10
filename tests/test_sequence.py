@@ -1,6 +1,7 @@
 import unittest
 
 from sample_monitor.sequence import (
+    extract_free_sample_id,
     extract_sample_id,
     int_to_letters,
     letters_to_int,
@@ -95,6 +96,31 @@ class SequenceTests(unittest.TestCase):
         assert res_1296 is not None
         self.assertEqual(res_1296.index, 1296)
         self.assertEqual(res_1296.display_id, "1296")
+
+    def test_extract_free_sample_id(self) -> None:
+        res_num = extract_free_sample_id("1296Leite_16scans_113104", mode="auto")
+        self.assertIsNotNone(res_num)
+        assert res_num is not None
+        self.assertEqual(res_num[0], "1296")
+        self.assertTrue(res_num[1])
+
+        res_alpha = extract_free_sample_id("AB12_Leite_S1", mode="auto")
+        self.assertIsNotNone(res_alpha)
+        assert res_alpha is not None
+        self.assertEqual(res_alpha[0], "AB12")
+        self.assertTrue(res_alpha[1])
+
+        res_fb = extract_free_sample_id("20261207_SojaA_S1", mode="first_block")
+        self.assertIsNotNone(res_fb)
+        assert res_fb is not None
+        self.assertEqual(res_fb[0], "20261207")
+        self.assertTrue(res_fb[1])
+
+        res_pref = extract_free_sample_id("1296_Leite_S1", mode="first_block", batch_prefix="soja")
+        self.assertIsNotNone(res_pref)
+        assert res_pref is not None
+        self.assertEqual(res_pref[0], "1296")
+        self.assertFalse(res_pref[1])
 
 
 if __name__ == "__main__":

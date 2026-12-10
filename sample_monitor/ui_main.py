@@ -11,13 +11,21 @@ from pathlib import Path
 import struct
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, ttk
 from typing import Callable
 import wave
 
 from .analyzer import AnalysisConfig, AnalysisResult, SUPPORTED_EXTENSIONS, analyze_folder
-from .config import AppSettings, DEFAULT_CONFIG_PATH, get_resource_path, load_settings, save_settings
+from .config import (
+    AppSettings,
+    DEFAULT_CONFIG_PATH,
+    compute_blank_progress,
+    get_resource_path,
+    load_settings,
+    save_settings,
+)
 from .sequence import ExtractionMode, parse_sequence_spec
 from .ui_floating import FloatingMonitorWidget
 from .watcher import FolderWatcher
@@ -387,6 +395,290 @@ class ConfirmResetDialog(tk.Toplevel):
         self.destroy()
 
 
+class ConfirmRepeatDialog(tk.Toplevel):
+    """Diálogo Sim / Não para excluir os arquivos de amostra incorreta e refazer."""
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        sample_id: str,
+        file_count: int,
+        expected_label: str,
+    ) -> None:
+        super().__init__(master)
+        self.confirmed = False
+        self.title("Repetir Amostra")
+        self.resizable(False, False)
+        self.transient(master)
+        self.grab_set()
+        self.configure(bg="#0F172A")
+
+        frame = tk.Frame(self, bg="#0F172A", padx=20, pady=18)
+        frame.pack(fill="both", expand=True)
+
+        tk.Label(
+            frame,
+            text=f"Deseja excluir os arquivos da amostra {sample_id}?",
+            font=("Segoe UI", 12, "bold"),
+            fg="#F8FAFC",
+            bg="#0F172A",
+            anchor="w",
+        ).pack(fill="x")
+
+        tk.Label(
+            frame,
+            text=(
+                f"A amostra {sample_id} ficou com {file_count} arquivo(s) (esperado: {expected_label}).\n"
+                "Ao escolher Sim, esses arquivos serão enviados para a Lixeira e a contagem "
+                "voltará para a amostra anterior até refazer a leitura."
+            ),
+            font=("Segoe UI", 9),
+            fg="#CBD5E1",
+            bg="#0F172A",
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(8, 16))
+
+        btn_row = tk.Frame(frame, bg="#0F172A")
+        btn_row.pack(fill="x")
+
+        tk.Button(
+            btn_row,
+            text="Não",
+            font=("Segoe UI", 10, "bold"),
+            fg="#E2E8F0",
+            bg="#334155",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=20,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_no,
+        ).pack(side="right", padx=(8, 0))
+
+        tk.Button(
+            btn_row,
+            text="Sim",
+            font=("Segoe UI", 10, "bold"),
+            fg="#FFFFFF",
+            bg="#DC2626",
+            activebackground="#B91C1C",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=22,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_yes,
+        ).pack(side="right")
+
+        self.bind("<Escape>", lambda _e: self._choose_no())
+        self.protocol("WM_DELETE_WINDOW", self._choose_no)
+
+        self.update_idletasks()
+        px = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+        py = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(20, px)}+{max(20, py)}")
+        self.wait_window(self)
+
+    def _choose_yes(self) -> None:
+        self.confirmed = True
+        self.destroy()
+
+    def _choose_no(self) -> None:
+        self.confirmed = False
+        self.destroy()
+
+
+class ConfirmCombineDialog(tk.Toplevel):
+    """Diálogo Sim / Não para excluir os arquivos combine antes de tratar a amostra."""
+
+    def __init__(self, master: tk.Misc, filenames: tuple[str, ...]) -> None:
+        super().__init__(master)
+        self.confirmed = False
+        self.title("Excluir Combine")
+        self.resizable(False, False)
+        self.transient(master)
+        self.grab_set()
+        self.configure(bg="#0F172A")
+
+        frame = tk.Frame(self, bg="#0F172A", padx=20, pady=18)
+        frame.pack(fill="both", expand=True)
+
+        plural = len(filenames) != 1
+        tk.Label(
+            frame,
+            text="Deseja excluir os arquivos combine?" if plural else "Deseja excluir o arquivo combine?",
+            font=("Segoe UI", 12, "bold"),
+            fg="#F8FAFC",
+            bg="#0F172A",
+            anchor="w",
+        ).pack(fill="x")
+
+        shown = filenames[:6]
+        names = "\n".join(f"• {name}" for name in shown)
+        if len(filenames) > len(shown):
+            names += f"\n… e mais {len(filenames) - len(shown)}"
+        tk.Label(
+            frame,
+            text=f"{names}\n\nAo escolher Sim, serão enviados para a Lixeira.",
+            font=("Segoe UI", 9),
+            fg="#CBD5E1",
+            bg="#0F172A",
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(8, 16))
+
+        btn_row = tk.Frame(frame, bg="#0F172A")
+        btn_row.pack(fill="x")
+
+        tk.Button(
+            btn_row,
+            text="Não",
+            font=("Segoe UI", 10, "bold"),
+            fg="#E2E8F0",
+            bg="#334155",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=20,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_no,
+        ).pack(side="right", padx=(8, 0))
+
+        tk.Button(
+            btn_row,
+            text="Sim",
+            font=("Segoe UI", 10, "bold"),
+            fg="#FFFFFF",
+            bg="#D97706",
+            activebackground="#B45309",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=22,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_yes,
+        ).pack(side="right")
+
+        self.bind("<Escape>", lambda _e: self._choose_no())
+        self.protocol("WM_DELETE_WINDOW", self._choose_no)
+
+        self.update_idletasks()
+        px = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+        py = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(20, px)}+{max(20, py)}")
+        self.wait_window(self)
+
+    def _choose_yes(self) -> None:
+        self.confirmed = True
+        self.destroy()
+
+    def _choose_no(self) -> None:
+        self.confirmed = False
+        self.destroy()
+
+
+class ConfirmBlankDialog(tk.Toplevel):
+    """Diálogo Sim / Não para confirmar a leitura do Branco e reiniciar a contagem."""
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        since_blank: int,
+        interval: int,
+    ) -> None:
+        super().__init__(master)
+        self.confirmed = False
+        self.title("Confirmar Branco")
+        self.resizable(False, False)
+        self.transient(master)
+        self.grab_set()
+        self.configure(bg="#0F172A")
+
+        frame = tk.Frame(self, bg="#0F172A", padx=20, pady=18)
+        frame.pack(fill="both", expand=True)
+
+        header = tk.Frame(frame, bg="#0F172A")
+        header.pack(fill="x")
+        ball = tk.Canvas(header, width=18, height=18, bg="#0F172A", highlightthickness=0, bd=0)
+        ball.pack(side="left", padx=(0, 8))
+        ball.create_oval(2, 2, 16, 16, fill="#FFFFFF", outline="#CBD5E1", width=1.2)
+
+        tk.Label(
+            header,
+            text="Confirmar a contagem de amostra para o próximo branco?",
+            font=("Segoe UI", 11, "bold"),
+            fg="#F8FAFC",
+            bg="#0F172A",
+            anchor="w",
+        ).pack(side="left", fill="x")
+
+        tk.Label(
+            frame,
+            text=(
+                f"Amostras lidas desde o último branco: {since_blank} de {interval}.\n"
+                f"Ao confirmar Sim, a contagem voltará para {interval} amostra(s)."
+            ),
+            font=("Segoe UI", 9),
+            fg="#CBD5E1",
+            bg="#0F172A",
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(10, 16))
+
+        btn_row = tk.Frame(frame, bg="#0F172A")
+        btn_row.pack(fill="x")
+
+        tk.Button(
+            btn_row,
+            text="Não",
+            font=("Segoe UI", 10, "bold"),
+            fg="#E2E8F0",
+            bg="#334155",
+            activebackground="#475569",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=20,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_no,
+        ).pack(side="right", padx=(8, 0))
+
+        tk.Button(
+            btn_row,
+            text="Sim",
+            font=("Segoe UI", 10, "bold"),
+            fg="#FFFFFF",
+            bg="#16A34A",
+            activebackground="#15803D",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=22,
+            pady=7,
+            cursor="hand2",
+            command=self._choose_yes,
+        ).pack(side="right")
+
+        self.bind("<Escape>", lambda _e: self._choose_no())
+        self.protocol("WM_DELETE_WINDOW", self._choose_no)
+
+        self.update_idletasks()
+        px = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+        py = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{max(20, px)}+{max(20, py)}")
+        self.wait_window(self)
+
+    def _choose_yes(self) -> None:
+        self.confirmed = True
+        self.destroy()
+
+    def _choose_no(self) -> None:
+        self.confirmed = False
+        self.destroy()
+
+
 class SampleVerifierApp(tk.Tk):
     """Janela principal do Verificador e Contador de Amostras."""
 
@@ -394,8 +686,8 @@ class SampleVerifierApp(tk.Tk):
         _set_windows_app_id()
         super().__init__()
         self.title("Verificador de Amostras Espectrais")
-        self.geometry("1120x740")
-        self.minsize(980, 660)
+        self.geometry("1120x780")
+        self.minsize(980, 700)
         self.configure(bg="#0B1120")
 
         self._app_icon_photo = None
@@ -426,11 +718,14 @@ class SampleVerifierApp(tk.Tk):
         self._last_check_batch_end: bool = False
         self._dirty_event = threading.Event()
         self._poll_after_id: str | None = None
+        self._last_pending_refresh_mono: float = 0.0
+        self._blank_baseline_completed: int = 0
 
         self._init_vars()
         self._configure_styles()
         self._build_ui()
         self._update_custom_bounds_state()
+        self._update_verification_mode_state()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._poll_after_id = self.after(120, self._poll_watcher_signal)
@@ -439,8 +734,13 @@ class SampleVerifierApp(tk.Tk):
         mode_alias = {"7": "inno", "6": "texas", "spectra": "texas", "6-7": "both"}
         raw_files_mode = self._settings.files_per_sample_mode
         normalized_files_mode = mode_alias.get(raw_files_mode, raw_files_mode)
+        raw_verif = self._settings.verification_mode
+        verif_mode = raw_verif if raw_verif in ("sequential", "automatic") else "sequential"
+        raw_ext = self._settings.extraction_mode
+        ext_mode = raw_ext if raw_ext in ("auto", "first_block") else "auto"
 
         self.var_folder = tk.StringVar(value=self._settings.folder_path)
+        self.var_verif_mode = tk.StringVar(value=verif_mode)
         self.var_start = tk.StringVar(value=self._settings.start_sample)
         self.var_end = tk.StringVar(value=self._settings.end_sample)
         self.var_prefix = tk.StringVar(value=self._settings.batch_prefix)
@@ -449,12 +749,12 @@ class SampleVerifierApp(tk.Tk):
         self.var_custom_min = tk.IntVar(value=self._settings.custom_min_files)
         self.var_custom_max = tk.IntVar(value=self._settings.custom_max_files)
         self.var_extra_kw = tk.StringVar(value=self._settings.extra_keywords or "combine")
-        self.var_extraction_mode = tk.StringVar(value=self._settings.extraction_mode)
-        self.var_block_index = tk.IntVar(value=self._settings.block_index)
+        self.var_extraction_mode = tk.StringVar(value=ext_mode)
         self.var_filter_start = tk.BooleanVar(value=self._settings.filter_from_batch_start)
         self.var_only_new = tk.BooleanVar(value=self._settings.only_new_files_mode)
         self.var_warn_unrec = tk.BooleanVar(value=self._settings.warn_unrecognized)
         self.var_sound = tk.BooleanVar(value=self._settings.sound_alert)
+        self.var_blank_interval = tk.IntVar(value=max(0, int(self._settings.blank_interval_samples)))
 
     def _configure_styles(self) -> None:
         style = ttk.Style(self)
@@ -594,28 +894,13 @@ class SampleVerifierApp(tk.Tk):
             command=self._browse_folder,
         ).pack(side="left", padx=(8, 0))
 
-        tk.Button(
-            folder_row,
-            text="Abrir Pasta",
-            font=("Segoe UI", 9),
-            fg="#E2E8F0",
-            bg="#1E293B",
-            activebackground="#334155",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=10,
-            pady=6,
-            cursor="hand2",
-            command=self._open_folder_explorer,
-        ).pack(side="left", padx=(6, 0))
-
         # Grade de 2 colunas com largura uniforme para evitar deformação ao digitar
         grid_frame = tk.Frame(cfg_wrap, bg="#0B1120")
         grid_frame.pack(fill="x")
         grid_frame.columnconfigure(0, weight=1, uniform="cfg_half")
         grid_frame.columnconfigure(1, weight=1, uniform="cfg_half")
 
-        # Card Esquerdo: Faixa do Lote & Identificação
+        # Card Esquerdo: Faixa do Lote & Modo
         lot_card = tk.Frame(grid_frame, bg="#111827", padx=14, pady=10, highlightbackground="#1E293B", highlightthickness=1)
         lot_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         lot_card.columnconfigure(1, weight=1)
@@ -623,47 +908,85 @@ class SampleVerifierApp(tk.Tk):
 
         tk.Label(
             lot_card,
-            text="Faixa do Lote e Identificação",
+            text="Modo de Verificação e Identificação",
             font=("Segoe UI", 10, "bold"),
             fg="#F8FAFC",
             bg="#111827",
         ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
 
-        tk.Label(lot_card, text="Amostra inicial:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
+        tk.Label(lot_card, text="Modo:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
             row=1, column=0, sticky="w"
         )
-        tk.Entry(
+        mode_box = tk.Frame(lot_card, bg="#111827")
+        mode_box.grid(row=1, column=1, columnspan=3, sticky="w")
+        tk.Radiobutton(
+            mode_box,
+            text="Sequencial (ordem e falhas)",
+            variable=self.var_verif_mode,
+            value="sequential",
+            bg="#111827",
+            fg="#E2E8F0",
+            selectcolor="#0F172A",
+            activebackground="#111827",
+            activeforeground="#FFFFFF",
+            font=("Segoe UI", 9),
+            command=self._update_verification_mode_state,
+        ).pack(side="left", padx=(0, 12))
+        tk.Radiobutton(
+            mode_box,
+            text="Automático (Aleatório / sem ordem)",
+            variable=self.var_verif_mode,
+            value="automatic",
+            bg="#111827",
+            fg="#4ADE80",
+            selectcolor="#0F172A",
+            activebackground="#111827",
+            activeforeground="#FFFFFF",
+            font=("Segoe UI", 9, "bold"),
+            command=self._update_verification_mode_state,
+        ).pack(side="left")
+
+        tk.Label(lot_card, text="Amostra inicial:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
+            row=2, column=0, sticky="w", pady=(8, 0)
+        )
+        self._entry_start = tk.Entry(
             lot_card,
             textvariable=self.var_start,
             width=12,
             font=("Segoe UI", 10, "bold"),
             bg="#0F172A",
             fg="#4ADE80",
+            disabledbackground="#1E293B",
+            disabledforeground="#64748B",
             insertbackground="#F8FAFC",
             relief="flat",
             highlightbackground="#334155",
             highlightthickness=1,
-        ).grid(row=1, column=1, sticky="ew", padx=(6, 10), ipady=3)
+        )
+        self._entry_start.grid(row=2, column=1, sticky="ew", padx=(6, 10), pady=(8, 0), ipady=3)
 
         tk.Label(lot_card, text="Amostra final (opc.):", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=1, column=2, sticky="w"
+            row=2, column=2, sticky="w", pady=(8, 0)
         )
-        tk.Entry(
+        self._entry_end = tk.Entry(
             lot_card,
             textvariable=self.var_end,
             width=12,
             font=("Segoe UI", 10),
             bg="#0F172A",
             fg="#F8FAFC",
+            disabledbackground="#1E293B",
+            disabledforeground="#64748B",
             insertbackground="#F8FAFC",
             relief="flat",
             highlightbackground="#334155",
             highlightthickness=1,
-        ).grid(row=1, column=3, sticky="ew", padx=(6, 0), ipady=3)
+        )
+        self._entry_end.grid(row=2, column=3, sticky="ew", padx=(6, 0), pady=(8, 0), ipady=3)
 
         # Prefixo opcional e Direção
         tk.Label(lot_card, text="Prefixo / texto:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=2, column=0, sticky="w", pady=(8, 0)
+            row=3, column=0, sticky="w", pady=(8, 0)
         )
         tk.Entry(
             lot_card,
@@ -676,11 +999,11 @@ class SampleVerifierApp(tk.Tk):
             relief="flat",
             highlightbackground="#334155",
             highlightthickness=1,
-        ).grid(row=2, column=1, sticky="ew", padx=(6, 10), pady=(8, 0), ipady=3)
+        ).grid(row=3, column=1, sticky="ew", padx=(6, 10), pady=(8, 0), ipady=3)
 
         dir_box = tk.Frame(lot_card, bg="#111827")
-        dir_box.grid(row=2, column=2, columnspan=2, sticky="w", pady=(8, 0))
-        tk.Radiobutton(
+        dir_box.grid(row=3, column=2, columnspan=2, sticky="w", pady=(8, 0))
+        self._radio_step_up = tk.Radiobutton(
             dir_box,
             text="Crescente (+1)",
             variable=self.var_step,
@@ -691,8 +1014,9 @@ class SampleVerifierApp(tk.Tk):
             activebackground="#111827",
             activeforeground="#FFFFFF",
             font=("Segoe UI", 9),
-        ).pack(side="left", padx=(0, 8))
-        tk.Radiobutton(
+        )
+        self._radio_step_up.pack(side="left", padx=(0, 8))
+        self._radio_step_down = tk.Radiobutton(
             dir_box,
             text="Decrescente (-1)",
             variable=self.var_step,
@@ -703,50 +1027,127 @@ class SampleVerifierApp(tk.Tk):
             activebackground="#111827",
             activeforeground="#FFFFFF",
             font=("Segoe UI", 9),
-        ).pack(side="left")
+        )
+        self._radio_step_down.pack(side="left")
 
         tk.Label(lot_card, text="Leitura do nome:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=3, column=0, sticky="w", pady=(8, 0)
+            row=4, column=0, sticky="w", pady=(8, 0)
         )
         ext_box = tk.Frame(lot_card, bg="#111827")
-        ext_box.grid(row=3, column=1, columnspan=3, sticky="ew", pady=(8, 0))
+        ext_box.grid(row=4, column=1, columnspan=3, sticky="ew", pady=(8, 0))
 
         self._combo_ext = ttk.Combobox(
             ext_box,
             state="readonly",
-            width=22,
+            width=26,
             values=[
                 "auto - Automático",
                 "first_block - 1º bloco do nome",
-                "block_n - Bloco específico",
-                "after_prefix - Após prefixo/texto",
             ],
         )
         mode_map = {
             "auto": 0,
             "first_block": 1,
-            "block_n": 2,
-            "after_prefix": 3,
         }
         self._combo_ext.current(mode_map.get(self.var_extraction_mode.get(), 0))
         self._combo_ext.bind("<<ComboboxSelected>>", self._on_ext_combo_change)
         self._combo_ext.pack(side="left")
 
-        tk.Label(ext_box, text="Bloco:", font=("Segoe UI", 9), fg="#94A3B8", bg="#111827").pack(
-            side="left", padx=(8, 3)
+        # Configuração do Branco padrão (ícone bola branca + título Branco + campo abaixo)
+        blank_card = tk.Frame(
+            lot_card,
+            bg="#172554",
+            highlightbackground="#93C5FD",
+            highlightthickness=1,
+            padx=10,
+            pady=7,
         )
-        self._spin_block = tk.Spinbox(
-            ext_box,
-            from_=1,
-            to=10,
-            width=3,
-            textvariable=self.var_block_index,
+        blank_card.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(10, 0))
+
+        blank_left = tk.Frame(blank_card, bg="#172554")
+        blank_left.pack(side="left", fill="x", expand=True)
+
+        blank_title_row = tk.Frame(blank_left, bg="#172554")
+        blank_title_row.pack(anchor="w")
+
+        self._panel_blank_ball = tk.Canvas(
+            blank_title_row,
+            width=20,
+            height=20,
+            bg="#172554",
+            highlightthickness=0,
+            bd=0,
+        )
+        self._panel_blank_ball.pack(side="left", padx=(0, 6))
+        self._panel_blank_ball.create_oval(2, 2, 18, 18, fill="#FFFFFF", outline="#CBD5E1", width=1.5)
+
+        tk.Label(
+            blank_title_row,
+            text="Branco (alerta a cada X amostras)",
+            font=("Segoe UI", 9, "bold"),
+            fg="#FFFFFF",
+            bg="#172554",
+        ).pack(side="left")
+
+        blank_input_row = tk.Frame(blank_left, bg="#172554")
+        blank_input_row.pack(anchor="w", pady=(5, 0))
+
+        self._spin_blank_interval = tk.Spinbox(
+            blank_input_row,
+            from_=0,
+            to=500,
+            width=5,
+            textvariable=self.var_blank_interval,
+            font=("Segoe UI", 10, "bold"),
             bg="#0F172A",
-            fg="#F8FAFC",
-            buttonbackground="#1E293B",
+            fg="#FFFFFF",
+            buttonbackground="#334155",
             relief="flat",
+            highlightbackground="#93C5FD",
+            highlightthickness=1,
+            command=self._on_blank_interval_changed,
         )
-        self._spin_block.pack(side="left")
+        self._spin_blank_interval.pack(side="left")
+        self._spin_blank_interval.bind("<KeyRelease>", self._on_blank_interval_changed)
+        self._spin_blank_interval.bind("<FocusOut>", self._on_blank_interval_changed)
+
+        tk.Label(
+            blank_input_row,
+            text="amostras até o próximo branco (0 = desativado)",
+            font=("Segoe UI", 8),
+            fg="#DBEAFE",
+            bg="#172554",
+        ).pack(side="left", padx=(6, 0))
+
+        blank_right = tk.Frame(blank_card, bg="#172554")
+        blank_right.pack(side="right", padx=(8, 0))
+
+        self._lbl_panel_blank_status = tk.Label(
+            blank_right,
+            text=f"Faltam: {max(0, int(self._settings.blank_interval_samples))} (0/{max(0, int(self._settings.blank_interval_samples))})",
+            font=("Segoe UI", 8, "bold"),
+            fg="#F8FAFC",
+            bg="#172554",
+            anchor="e",
+        )
+        self._lbl_panel_blank_status.pack(anchor="e")
+
+        self._btn_panel_blank = tk.Button(
+            blank_right,
+            text="Confirmar Branco",
+            font=("Segoe UI", 8, "bold"),
+            fg="#0F172A",
+            bg="#F8FAFC",
+            activebackground="#E2E8F0",
+            activeforeground="#0F172A",
+            bd=0,
+            padx=10,
+            pady=3,
+            cursor="hand2",
+            command=self._confirm_blank_reset,
+        )
+        self._btn_panel_blank.pack(anchor="e", pady=(3, 0))
+        self._blank_card_frame = blank_card
 
         # Card Direito: Sensor (Inno/Texas), Combine e Opções
         sensor_card = tk.Frame(grid_frame, bg="#111827", padx=14, pady=10, highlightbackground="#1E293B", highlightthickness=1)
@@ -904,6 +1305,24 @@ class SampleVerifierApp(tk.Tk):
         )
         self._btn_panel_fix.pack(side="right", padx=(4, 0))
 
+        self._btn_panel_repeat = tk.Button(
+            alerts_header,
+            text="Repetir",
+            font=("Segoe UI", 8, "bold"),
+            fg="#FFFFFF",
+            disabledforeground="#64748B",
+            bg="#1E293B",
+            activebackground="#B91C1C",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=10,
+            pady=3,
+            cursor="hand2",
+            state="disabled",
+            command=self._repeat_problem_sample,
+        )
+        self._btn_panel_repeat.pack(side="right", padx=(4, 0))
+
         self._btn_panel_del_combine = tk.Button(
             alerts_header,
             text="Excluir Combine",
@@ -935,6 +1354,7 @@ class SampleVerifierApp(tk.Tk):
         )
         self._alerts_text.pack(fill="both", expand=True)
         self._alerts_text.tag_configure("ok", foreground="#4ADE80", font=("Segoe UI", 9, "bold"))
+        self._alerts_text.tag_configure("warn", foreground="#FBBF24", font=("Segoe UI", 9, "bold"))
         self._alerts_text.tag_configure("muted", foreground="#94A3B8", font=("Segoe UI", 8))
         self._alerts_text.tag_configure("err_title", foreground="#FCA5A5", font=("Segoe UI", 9, "bold"))
         self._alerts_text.tag_configure("err_body", foreground="#FEE2E2", font=("Segoe UI", 9))
@@ -1022,6 +1442,14 @@ class SampleVerifierApp(tk.Tk):
         self._spin_min.configure(state=state)
         self._spin_max.configure(state=state)
 
+    def _update_verification_mode_state(self) -> None:
+        is_seq = self.var_verif_mode.get() == "sequential"
+        seq_state = "normal" if is_seq else "disabled"
+        self._entry_start.configure(state=seq_state)
+        self._entry_end.configure(state=seq_state)
+        self._radio_step_up.configure(state=seq_state)
+        self._radio_step_down.configure(state=seq_state)
+
     def _current_settings(self) -> AppSettings:
         try:
             c_min = int(self.var_custom_min.get())
@@ -1031,12 +1459,9 @@ class SampleVerifierApp(tk.Tk):
             c_max = int(self.var_custom_max.get())
         except (tk.TclError, ValueError):
             c_max = max(c_min, 7)
-        try:
-            blk = int(self.var_block_index.get())
-        except (tk.TclError, ValueError):
-            blk = 1
 
         self._settings.folder_path = self._clean_folder_str()
+        self._settings.verification_mode = self.var_verif_mode.get()
         self._settings.start_sample = self.var_start.get().strip()
         self._settings.end_sample = self.var_end.get().strip()
         self._settings.batch_prefix = self.var_prefix.get().strip()
@@ -1046,33 +1471,83 @@ class SampleVerifierApp(tk.Tk):
         self._settings.custom_max_files = max(self._settings.custom_min_files, c_max)
         self._settings.extra_keywords = self.var_extra_kw.get().strip()
         self._settings.extraction_mode = self.var_extraction_mode.get()
-        self._settings.block_index = max(1, blk)
         self._settings.filter_from_batch_start = bool(self.var_filter_start.get())
         self._settings.only_new_files_mode = bool(self.var_only_new.get())
         self._settings.warn_unrecognized = bool(self.var_warn_unrec.get())
         self._settings.sound_alert = bool(self.var_sound.get())
+        self._settings.blank_interval_samples = self._read_blank_interval()
         return self._settings
+
+    def _read_blank_interval(self) -> int:
+        try:
+            return max(0, int(self.var_blank_interval.get()))
+        except (tk.TclError, ValueError):
+            return 15
+
+    def _current_blank_counts(self) -> tuple[int, int, int, int]:
+        interval = self._read_blank_interval()
+        completed_count = self._last_result.completed_samples if self._last_result is not None else 0
+        since_blank, remaining, adjusted_base = compute_blank_progress(
+            completed_count, interval, self._blank_baseline_completed
+        )
+        self._blank_baseline_completed = adjusted_base
+        return (interval, completed_count, since_blank, remaining)
+
+    def _on_blank_interval_changed(self, _event: tk.Event | None = None) -> None:
+        self._refresh_blank_ui_only()
+
+    def _refresh_blank_ui_only(self) -> None:
+        interval, _, since_blank, remaining = self._current_blank_counts()
+        self._update_panel_blank_card(interval, since_blank, remaining)
+        if self._floating is not None and self._floating.winfo_exists():
+            self._floating._blank_interval = interval
+            self._floating._blank_since = since_blank
+            self._floating._blank_remaining = remaining
+            self._floating._update_blank_display()
+
+    def _update_panel_blank_card(self, interval: int, since_blank: int, remaining: int) -> None:
+        if interval <= 0:
+            self._lbl_panel_blank_status.configure(text="Desativado", fg="#64748B")
+            self._btn_panel_blank.configure(state="disabled", bg="#1E293B", fg="#64748B")
+            return
+        if remaining <= 0:
+            self._lbl_panel_blank_status.configure(
+                text=f"FAZER BRANCO! ({since_blank}/{interval})",
+                fg="#FBBF24",
+            )
+            self._btn_panel_blank.configure(state="normal", bg="#FDE047", fg="#78350F")
+        else:
+            self._lbl_panel_blank_status.configure(
+                text=f"Faltam: {remaining} ({since_blank}/{interval})",
+                fg="#CBD5E1",
+            )
+            self._btn_panel_blank.configure(state="normal", bg="#F8FAFC", fg="#0F172A")
 
     def _build_analysis_config(self, check_batch_end: bool = False) -> AnalysisConfig:
         settings = self._current_settings()
-        spec = parse_sequence_spec(
-            start_text=settings.start_sample,
-            step=settings.step,
-            batch_prefix=settings.batch_prefix,
-            end_text=settings.end_sample,
-        )
+        is_automatic = settings.verification_mode == "automatic"
+        spec = None
+        if not is_automatic:
+            spec = parse_sequence_spec(
+                start_text=settings.start_sample,
+                step=settings.step,
+                batch_prefix=settings.batch_prefix,
+                end_text=settings.end_sample,
+            )
         min_f, max_f = settings.resolve_file_bounds()
         mode: ExtractionMode = settings.extraction_mode  # type: ignore[assignment]
         return AnalysisConfig(
             spec=spec,
+            sequence_mode="automatic" if is_automatic else "sequential",
+            batch_prefix=settings.batch_prefix,
             min_files_per_sample=min_f,
             max_files_per_sample=max_f,
             extra_keywords=settings.resolve_extra_keywords(),
             extraction_mode=mode,
-            block_index=settings.block_index,
             filter_from_batch_start=settings.filter_from_batch_start,
             warn_unrecognized=settings.warn_unrecognized,
             check_batch_end=check_batch_end,
+            stale_incomplete_seconds=None if check_batch_end else 12.0,
             ignored_filenames=self._ignored_baseline if settings.only_new_files_mode else frozenset(),
             corrected_filenames=self._corrected_files,
         )
@@ -1090,14 +1565,6 @@ class SampleVerifierApp(tk.Tk):
         if self._toggle.is_on:
             self._restart_watcher()
             self._run_analysis_and_update()
-
-    def _open_folder_explorer(self) -> None:
-        folder = Path(self._clean_folder_str())
-        if folder.exists() and folder.is_dir():
-            try:
-                os.startfile(str(folder))  # type: ignore[attr-defined]
-            except OSError:
-                pass
 
     def _snapshot_folder_filenames(self, folder: Path) -> frozenset[str]:
         if not folder.exists() or not folder.is_dir():
@@ -1162,6 +1629,7 @@ class SampleVerifierApp(tk.Tk):
         self._just_corrected = False
         self._last_alert_signature = ()
         self._last_result = None
+        self._blank_baseline_completed = 0
 
         if self._toggle.is_on:
             self._run_analysis_and_update()
@@ -1213,10 +1681,20 @@ class SampleVerifierApp(tk.Tk):
 
     def _poll_watcher_signal(self) -> None:
         try:
+            now_mono = time.monotonic()
             if self._dirty_event.is_set():
                 self._dirty_event.clear()
                 if self._toggle.is_on:
+                    self._last_pending_refresh_mono = now_mono
                     self._run_analysis_and_update()
+            elif (
+                self._toggle.is_on
+                and self._last_result is not None
+                and self._last_result.has_in_progress
+                and (now_mono - self._last_pending_refresh_mono) >= 1.0
+            ):
+                self._last_pending_refresh_mono = now_mono
+                self._run_analysis_and_update()
         finally:
             if self.winfo_exists():
                 self._poll_after_id = self.after(120, self._poll_watcher_signal)
@@ -1232,6 +1710,9 @@ class SampleVerifierApp(tk.Tk):
             on_position_changed=self._save_floating_position,
             on_correct_sequence=self._correct_sequence_from_folder,
             on_delete_combine=self._delete_combine_files,
+            on_repeat_sample=self._repeat_problem_sample,
+            on_confirm_blank=self._confirm_blank_reset,
+            on_reset_blank_ok=self._reset_blank_direct,
             initial_x=self._settings.floating_x,
             initial_y=self._settings.floating_y,
         )
@@ -1283,14 +1764,69 @@ class SampleVerifierApp(tk.Tk):
             )
         else:
             self._set_footer(
-                f"Sequência corrigida! {result.total_samples} amostra(s) e "
+                f"Sequência corrigida! {result.completed_samples} amostra(s) concluída(s) e "
                 f"{len(result.all_seen_filenames)} arquivo(s). Parou em: {result.current_sample}.",
                 is_error=False,
             )
 
-    def _delete_combine_files(self) -> None:
-        """Move os arquivos extras (combine/combined) da pasta para a Lixeira e reanalisa."""
+    def _repeat_problem_sample(self, confirm_override: bool | None = None) -> None:
+        """Exclui (envia para a Lixeira) os arquivos de amostra com quantidade errada após Sim/Não."""
+        if self._last_result is None or not self._last_result.problem_samples:
+            return
+        if self._last_result.extra_flagged_files:
+            self._set_footer(
+                "Exclua primeiro o(s) arquivo(s) combine; depois use Repetir.",
+                is_error=True,
+            )
+            return
+        target = self._last_result.problem_samples[-1]
+        if confirm_override is None:
+            dialog = ConfirmRepeatDialog(
+                self,
+                sample_id=target.display_id,
+                file_count=target.file_count,
+                expected_label=self._last_result.expected_label,
+            )
+            confirmed = dialog.confirmed
+        else:
+            confirmed = confirm_override
+
+        if not confirmed:
+            return
+
+        folder = Path(self._clean_folder_str())
+        removed = 0
+        removed_names: set[str] = set()
+        for filename in target.files:
+            if _move_to_recycle_bin(folder / filename):
+                removed += 1
+                removed_names.add(filename)
+
+        if removed_names:
+            self._corrected_files = frozenset(
+                f for f in self._corrected_files if f not in removed_names
+            )
+        self._floating_muted_alerts = {
+            key
+            for key in self._floating_muted_alerts
+            if target.display_id not in key[1]
+        }
+        self._run_analysis_and_update(check_batch_end=self._last_check_batch_end)
+        self._set_footer(
+            f"Amostra {target.display_id} ({removed} arquivo(s)) removida para refazer a leitura.",
+            is_error=False,
+        )
+
+    def _delete_combine_files(self, confirm_override: bool | None = None) -> None:
+        """Após Sim/Não, move os arquivos extras (combine/combined) para a Lixeira e reanalisa."""
         if self._last_result is None or not self._last_result.extra_flagged_files:
+            return
+        if confirm_override is None:
+            dialog = ConfirmCombineDialog(self, self._last_result.extra_flagged_files)
+            confirmed = dialog.confirmed
+        else:
+            confirmed = confirm_override
+        if not confirmed:
             return
         folder = Path(self._clean_folder_str())
         removed = 0
@@ -1303,6 +1839,41 @@ class SampleVerifierApp(tk.Tk):
         self._run_analysis_and_update(check_batch_end=self._last_check_batch_end)
         self._set_footer(
             f"{removed} arquivo(s) combine excluído(s) (enviado(s) para a Lixeira).",
+            is_error=False,
+        )
+
+    def _confirm_blank_reset(self, confirm_override: bool | None = None) -> None:
+        """Pede confirmação Sim/Não e reinicia a contagem regressiva do próximo Branco."""
+        interval, completed_count, since_blank, _ = self._current_blank_counts()
+        if interval <= 0:
+            return
+        if confirm_override is None:
+            dialog = ConfirmBlankDialog(self, since_blank=since_blank, interval=interval)
+            confirmed = dialog.confirmed
+        else:
+            confirmed = confirm_override
+
+        if not confirmed:
+            return
+
+        self._blank_baseline_completed = completed_count
+        self._save_current_settings()
+        self._refresh_blank_ui_only()
+        self._set_footer(
+            f"Branco confirmado! Contagem reiniciada para {interval} amostra(s).",
+            is_error=False,
+        )
+
+    def _reset_blank_direct(self) -> None:
+        """Reinicia em 1 clique a contagem do próximo Branco ao apertar OK na caixa flutuante."""
+        interval, completed_count, _, _ = self._current_blank_counts()
+        if interval <= 0:
+            return
+        self._blank_baseline_completed = completed_count
+        self._save_current_settings()
+        self._refresh_blank_ui_only()
+        self._set_footer(
+            f"Branco realizado (OK)! Contagem reiniciada para {interval} amostra(s).",
             is_error=False,
         )
 
@@ -1331,17 +1902,30 @@ class SampleVerifierApp(tk.Tk):
         total_extra_count = len(result.extra_flagged_files)
         floating_extra_count = sum(1 for a in floating_alerts if a.kind == "combine")
         total_folder_files = len(result.all_seen_filenames)
+        completed_count = result.completed_samples
+        blank_interval = self._read_blank_interval()
+        blank_since, blank_remaining, adjusted_base = compute_blank_progress(
+            completed_count, blank_interval, self._blank_baseline_completed
+        )
+        self._blank_baseline_completed = adjusted_base
+        self._update_panel_blank_card(blank_interval, blank_since, blank_remaining)
+        has_repeat_problem = len(result.problem_samples) > 0
+        pending_sample = result.current_in_progress_sample
+        is_pending = (not panel_has_error) and (pending_sample is not None)
+        floating_repeat_problem = has_repeat_problem and any(
+            a.kind in ("incomplete", "repetition") for a in floating_alerts
+        )
 
         self._card_prev_val.configure(text=result.previous_sample)
         self._card_curr_val.configure(
             text=result.current_sample,
-            fg="#FCA5A5" if panel_has_error else "#4ADE80",
+            fg="#FCA5A5" if panel_has_error else ("#FBBF24" if is_pending else "#4ADE80"),
         )
         self._card_files_val.configure(
             text=str(total_folder_files),
             fg="#FCA5A5" if total_extra_count > 0 else "#38BDF8",
         )
-        self._card_total_val.configure(text=str(result.total_samples))
+        self._card_total_val.configure(text=str(completed_count))
         self._card_alert_val.configure(
             text=str(len(panel_alerts)),
             fg="#FCA5A5" if panel_has_error else "#4ADE80",
@@ -1350,6 +1934,11 @@ class SampleVerifierApp(tk.Tk):
         self._btn_panel_fix.configure(
             state="normal" if panel_has_error else "disabled",
             bg="#16A34A" if panel_has_error else "#1E293B",
+        )
+        repeat_enabled = has_repeat_problem and total_extra_count == 0
+        self._btn_panel_repeat.configure(
+            state="normal" if repeat_enabled else "disabled",
+            bg="#DC2626" if repeat_enabled else "#1E293B",
         )
         self._btn_panel_del_combine.configure(
             state="normal" if total_extra_count > 0 else "disabled",
@@ -1361,23 +1950,33 @@ class SampleVerifierApp(tk.Tk):
         self._alerts_text.configure(state="normal")
         self._alerts_text.delete("1.0", "end")
         if not panel_alerts:
-            self._alerts_text.insert("end", "SEQUÊNCIA CORRETA\n", "ok")
-            if result.total_samples == 0:
+            if is_pending and pending_sample is not None:
+                self._alerts_text.insert("end", "AGUARDANDO CONCLUSÃO DA AMOSTRA ATUAL\n", "warn")
                 self._alerts_text.insert(
                     "end",
-                    f"Nenhuma amostra do lote encontrada ainda.\n"
-                    f"Total de arquivos na pasta: {total_folder_files}\n"
-                    f"Arquivos ignorados de lotes anteriores: {result.ignored_prior_files}\n",
+                    f"Amostra {pending_sample.display_id} está em "
+                    f"{pending_sample.file_count}/{result.expected_label} arquivo(s) — aguardando completar "
+                    f"(ou alerta automático após inatividade).\n"
+                    f"Concluídas: {completed_count} | Arquivos na pasta: {total_folder_files}\n",
                 )
             else:
-                self._alerts_text.insert(
-                    "end",
-                    f"Todas as {result.total_samples} amostra(s) e {result.total_sample_files} arquivo(s) "
-                    f"estão dentro da sequência e sem pendências.\n"
-                    f"Total de arquivos na pasta: {total_folder_files} | "
-                    f"Parou em: {result.current_sample} | "
-                    f"Ignorados anteriores: {result.ignored_prior_files}\n",
-                )
+                self._alerts_text.insert("end", "SEQUÊNCIA CORRETA\n", "ok")
+                if result.total_samples == 0:
+                    self._alerts_text.insert(
+                        "end",
+                        f"Nenhuma amostra do lote encontrada ainda.\n"
+                        f"Total de arquivos na pasta: {total_folder_files}\n"
+                        f"Arquivos ignorados de lotes anteriores: {result.ignored_prior_files}\n",
+                    )
+                else:
+                    self._alerts_text.insert(
+                        "end",
+                        f"{completed_count} amostra(s) concluída(s) e {result.total_sample_files} arquivo(s) "
+                        f"sem pendências.\n"
+                        f"Total de arquivos na pasta: {total_folder_files} | "
+                        f"Parou em: {result.current_sample} | "
+                        f"Ignorados anteriores: {result.ignored_prior_files}\n",
+                    )
         else:
             if total_extra_count > 0:
                 self._alerts_text.insert(
@@ -1433,33 +2032,49 @@ class SampleVerifierApp(tk.Tk):
         batch_complete = (
             not panel_has_error
             and cfg is not None
+            and cfg.sequence_mode == "sequential"
+            and cfg.spec is not None
             and cfg.spec.end_index is not None
             and bool(result.samples)
             and result.samples[-1].index == cfg.spec.end_index
             and result.samples[-1].status == "ok"
         )
 
+        is_auto_mode = cfg is not None and cfg.sequence_mode == "automatic"
+        ok_prefix = "AUTOMÁTICO" if is_auto_mode else "EM SEQUÊNCIA"
+
+        show_fix_button = (
+            floating_has_error
+            and floating_extra_count == 0
+            and any(
+                a.kind in ("sequence_break", "unrecognized")
+                or (a.kind == "repetition" and not is_auto_mode)
+                for a in floating_alerts
+            )
+        )
+
         if self._floating is not None and self._floating.winfo_exists():
             if floating_has_error:
                 if floating_extra_count > 0:
                     noun = "EXTRA" if floating_extra_count == 1 else "EXTRAS"
-                    other_alerts = [a for a in floating_alerts if a.kind != "combine"]
-                    if other_alerts:
-                        status_text = f"ERRO: {floating_extra_count} {noun} + {other_alerts[0].title.upper()}"
-                    else:
-                        status_text = f"ERRO: {floating_extra_count} ARQ. {noun} (COMBINE)"
+                    status_text = f"ERRO: {floating_extra_count} ARQ. {noun} (COMBINE)"
                 else:
                     status_text = f"ERRO: {floating_alerts[0].title.upper()}"
             elif muted_count > 0:
-                status_text = f"ERRO NO PAINEL ({muted_count}) • {result.total_samples} AM."
+                status_text = f"ERRO NO PAINEL ({muted_count}) • {completed_count} CONCL."
             elif self._just_corrected:
-                status_text = f"CORRIGIDO • {result.total_samples} AM. ({total_folder_files} ARQS)"
+                status_text = f"CORRIGIDO • {completed_count} CONCL. ({total_folder_files} ARQS)"
             elif batch_complete:
-                status_text = f"LOTE COMPLETO • {result.total_samples} AMOSTRA(S)"
+                status_text = f"LOTE COMPLETO • {completed_count} CONCLUÍDA(S)"
+            elif is_pending and pending_sample is not None:
+                status_text = (
+                    f"LENDO {pending_sample.display_id} "
+                    f"({pending_sample.file_count}/{result.expected_label}) • AGUARDANDO..."
+                )
             elif result.total_samples == 0:
-                status_text = "EM SEQUÊNCIA • AGUARDANDO ARQUIVOS"
+                status_text = f"{ok_prefix} • AGUARDANDO ARQUIVOS"
             else:
-                status_text = f"EM SEQUÊNCIA • {result.total_samples} AMOSTRA(S)"
+                status_text = f"{ok_prefix} • {completed_count} CONCLUÍDA(S)"
 
             self._floating.update_state(
                 current_sample=result.current_sample,
@@ -1470,6 +2085,12 @@ class SampleVerifierApp(tk.Tk):
                 has_error=floating_has_error,
                 extra_count=floating_extra_count,
                 status_text=status_text,
+                has_repeat_problem=floating_repeat_problem,
+                show_fix_button=show_fix_button,
+                is_pending=is_pending,
+                blank_interval=blank_interval,
+                blank_since=blank_since,
+                blank_remaining=blank_remaining,
                 force_shake=new_error_occurred,
             )
 
@@ -1477,13 +2098,22 @@ class SampleVerifierApp(tk.Tk):
             _play_alert_sound()
 
         if floating_has_error:
-            self._set_footer(f"ALERTA: {floating_alerts[0].detail}", is_error=True)
+            combine_first = [a for a in floating_alerts if a.kind == "combine"]
+            first_msg = combine_first[0].detail if combine_first else floating_alerts[0].detail
+            self._set_footer(f"ALERTA: {first_msg}", is_error=True)
         elif panel_has_error:
             self._set_footer(f"PAINEL: {panel_alerts[0].detail}", is_error=True)
+        elif is_pending and pending_sample is not None:
+            self._set_footer(
+                f"Aguardando {pending_sample.display_id} "
+                f"({pending_sample.file_count}/{result.expected_label}) • "
+                f"Concluídas: {completed_count} | Arquivos na pasta: {total_folder_files}",
+                is_error=False,
+            )
         else:
             self._set_footer(
-                f"Sequência OK • Atual: {result.current_sample} | Anterior: {result.previous_sample} | "
-                f"Amostras: {result.total_samples} | Arquivos na pasta: {total_folder_files}",
+                f"{ok_prefix} OK • Atual: {result.current_sample} | Anterior: {result.previous_sample} | "
+                f"Concluídas: {completed_count} | Arquivos na pasta: {total_folder_files}",
                 is_error=False,
             )
 
@@ -1494,6 +2124,7 @@ class SampleVerifierApp(tk.Tk):
         self._card_total_val.configure(text="0")
         self._card_alert_val.configure(text="0", fg="#4ADE80")
         self._btn_panel_fix.configure(state="disabled", bg="#1E293B")
+        self._btn_panel_repeat.configure(state="disabled", bg="#1E293B")
         self._btn_panel_del_combine.configure(state="disabled", bg="#1E293B", text="Excluir Combine")
 
         self._alerts_text.configure(state="normal")
@@ -1503,6 +2134,8 @@ class SampleVerifierApp(tk.Tk):
 
         for row_id in self._tree.get_children():
             self._tree.delete(row_id)
+
+        self._refresh_blank_ui_only()
 
     def _set_footer(self, msg: str, is_error: bool) -> None:
         self._lbl_footer.configure(

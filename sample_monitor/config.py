@@ -36,6 +36,7 @@ class AppSettings:
     """Configurações persistentes da interface e regras de verificação."""
 
     folder_path: str = ""
+    verification_mode: str = "sequential"  # "sequential" ou "automatic"
     start_sample: str = "001"
     end_sample: str = ""
     batch_prefix: str = ""
@@ -44,12 +45,13 @@ class AppSettings:
     custom_min_files: int = 6
     custom_max_files: int = 7
     extra_keywords: str = "combine"
-    extraction_mode: str = "auto"  # "auto", "first_block", "block_n", "after_prefix"
+    extraction_mode: str = "auto"  # "auto" ou "first_block"
     block_index: int = 1
     filter_from_batch_start: bool = True
     only_new_files_mode: bool = False
     warn_unrecognized: bool = True
     sound_alert: bool = True
+    blank_interval_samples: int = 15
     floating_x: int | None = None
     floating_y: int | None = None
 
@@ -69,6 +71,20 @@ class AppSettings:
         if not items:
             return ("combine",)
         return tuple(items)
+
+
+def compute_blank_progress(
+    completed_samples: int,
+    interval: int,
+    baseline_completed: int,
+) -> tuple[int, int, int]:
+    """Retorna (lidas_desde_branco, faltantes_para_branco, baseline_ajustada)."""
+    if interval <= 0:
+        return (0, 0, max(0, min(baseline_completed, completed_samples)))
+    effective_baseline = max(0, min(baseline_completed, completed_samples))
+    since_blank = max(0, completed_samples - effective_baseline)
+    remaining = max(0, interval - since_blank)
+    return (since_blank, remaining, effective_baseline)
 
 
 def load_settings(path: Path = DEFAULT_CONFIG_PATH) -> AppSettings:

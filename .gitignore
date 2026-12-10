@@ -28,3 +28,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Estado local de execucao de planos
+.superpowers/

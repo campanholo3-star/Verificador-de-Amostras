@@ -359,3 +359,35 @@ def extract_sample_id(
             )
 
     return None
+
+
+def extract_free_sample_id(
+    stem: str,
+    mode: ExtractionMode = "auto",
+    batch_prefix: str = "",
+) -> tuple[str, bool] | None:
+    """Extrai o código da amostra em modo livre/aleatório (números, letras ou texto)."""
+    clean_stem = stem.strip()
+    if not clean_stem:
+        return None
+    blocks = _split_blocks(clean_stem)
+    if not blocks:
+        return None
+
+    has_prefix = _matches_prefix_in_stem(clean_stem, batch_prefix.strip())
+
+    if mode == "first_block":
+        return (blocks[0], has_prefix)
+
+    # Modo automático: se o 1º bloco começar com dígitos (e não for data YYYYMMDD), extrai os dígitos;
+    # caso contrário, usa o 1º bloco alfanumérico (pulando eventual data YYYYMMDD na frente).
+    m_lead = re.match(r"^(\d+)(?:[A-Za-z].*)?$", blocks[0])
+    if m_lead and not _DATE_8_RE.match(m_lead.group(1)):
+        return (m_lead.group(1), has_prefix)
+
+    if not _DATE_8_RE.match(blocks[0]):
+        return (blocks[0], has_prefix)
+
+    if len(blocks) > 1:
+        return (blocks[1], has_prefix)
+    return (blocks[0], has_prefix)

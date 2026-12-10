@@ -9,8 +9,8 @@ from typing import Callable
 class FloatingMonitorWidget(tk.Toplevel):
     """Caixa flutuante horizontal sempre visível durante o monitoramento."""
 
-    WIDTH = 456
-    HEIGHT = 106
+    WIDTH = 604
+    HEIGHT = 112
 
     _SHAKE_OFFSETS = (
         (9, 0),
@@ -32,6 +32,9 @@ class FloatingMonitorWidget(tk.Toplevel):
         on_position_changed: Callable[[int, int], None],
         on_correct_sequence: Callable[[], None] | None = None,
         on_delete_combine: Callable[[], None] | None = None,
+        on_repeat_sample: Callable[[], None] | None = None,
+        on_confirm_blank: Callable[[], None] | None = None,
+        on_reset_blank_ok: Callable[[], None] | None = None,
         initial_x: int | None = None,
         initial_y: int | None = None,
     ) -> None:
@@ -40,6 +43,9 @@ class FloatingMonitorWidget(tk.Toplevel):
         self._on_position_changed = on_position_changed
         self._on_correct_sequence = on_correct_sequence
         self._on_delete_combine = on_delete_combine
+        self._on_repeat_sample = on_repeat_sample
+        self._on_confirm_blank = on_confirm_blank
+        self._on_reset_blank_ok = on_reset_blank_ok
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -64,6 +70,12 @@ class FloatingMonitorWidget(tk.Toplevel):
         self._shake_after_id: str | None = None
         self._repeat_shake_after_id: str | None = None
         self._shake_step = 0
+        self._blank_interval = 15
+        self._blank_since = 0
+        self._blank_remaining = 15
+        self._blank_pulsing = False
+        self._blank_pulse_phase = False
+        self._blank_pulse_after_id: str | None = None
 
         self._build_ui()
         self._apply_theme(is_error=False)
@@ -187,6 +199,102 @@ class FloatingMonitorWidget(tk.Toplevel):
         )
         self._lbl_total_val.pack(fill="x")
 
+        # Divisor 3 + Botão interativo BRANCO (contagem regressiva + pulso)
+        self._divider3 = tk.Frame(top_row, bg="#334155", width=1)
+        self._divider3.pack(side="left", fill="y", padx=4, pady=2)
+
+        self._btn_blank = tk.Frame(
+            top_row,
+            bg="#1E293B",
+            width=136,
+            highlightbackground="#64748B",
+            highlightthickness=1,
+            cursor="hand2",
+            padx=8,
+            pady=3,
+        )
+        self._btn_blank.pack(side="left", fill="y", padx=(4, 4), pady=1)
+        self._btn_blank.pack_propagate(False)
+
+        self._blank_top_row = tk.Frame(self._btn_blank, bg="#1E293B", cursor="hand2")
+        self._blank_top_row.pack(fill="x")
+
+        self._blank_ball_canvas = tk.Canvas(
+            self._blank_top_row,
+            width=14,
+            height=14,
+            bg="#1E293B",
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self._blank_ball_canvas.pack(side="left", padx=(0, 4))
+        self._blank_ball_id = self._blank_ball_canvas.create_oval(
+            2, 2, 12, 12, fill="#FFFFFF", outline="#CBD5E1", width=1
+        )
+
+        self._lbl_blank_title = tk.Label(
+            self._blank_top_row,
+            text="BRANCO",
+            font=("Segoe UI", 8, "bold"),
+            fg="#F8FAFC",
+            bg="#1E293B",
+            anchor="w",
+            cursor="hand2",
+        )
+        self._lbl_blank_title.pack(side="left", fill="x", expand=True)
+
+        self._blank_vals_row = tk.Frame(self._btn_blank, bg="#1E293B", cursor="hand2")
+        self._blank_vals_row.pack(fill="x", expand=True)
+
+        self._lbl_blank_rem = tk.Label(
+            self._blank_vals_row,
+            text="15",
+            font=("Segoe UI", 14, "bold"),
+            fg="#FFFFFF",
+            bg="#1E293B",
+            anchor="w",
+            cursor="hand2",
+        )
+        self._lbl_blank_rem.pack(side="left")
+
+        self._lbl_blank_sub = tk.Label(
+            self._blank_vals_row,
+            text="(0/15)",
+            font=("Segoe UI", 8, "bold"),
+            fg="#94A3B8",
+            bg="#1E293B",
+            anchor="w",
+            cursor="hand2",
+        )
+        self._lbl_blank_sub.pack(side="left", padx=(4, 0), pady=(4, 0))
+
+        self._btn_blank_ok = tk.Button(
+            self._blank_vals_row,
+            text="OK",
+            font=("Segoe UI", 11, "bold"),
+            fg="#FFFFFF",
+            bg="#16A34A",
+            activebackground="#15803D",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=12,
+            pady=2,
+            cursor="hand2",
+            command=self._handle_blank_ok_click,
+        )
+
+        for blank_w in (
+            self._btn_blank,
+            self._blank_top_row,
+            self._blank_ball_canvas,
+            self._lbl_blank_title,
+            self._blank_vals_row,
+            self._lbl_blank_rem,
+            self._lbl_blank_sub,
+        ):
+            blank_w.bind("<Button-1>", self._handle_blank_click)
+
         # Botão compacto para abrir/focar o painel principal
         self._btn_open = tk.Button(
             top_row,
@@ -249,6 +357,21 @@ class FloatingMonitorWidget(tk.Toplevel):
             command=self._handle_correct_sequence,
         )
 
+        self._btn_repeat = tk.Button(
+            bottom_row,
+            text="Repetir",
+            font=("Segoe UI", 8, "bold"),
+            fg="#FFFFFF",
+            bg="#DC2626",
+            activebackground="#B91C1C",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=10,
+            pady=2,
+            cursor="hand2",
+            command=self._handle_repeat_sample,
+        )
+
     def _handle_delete_combine(self) -> None:
         if self._on_delete_combine is not None:
             self._on_delete_combine()
@@ -257,8 +380,29 @@ class FloatingMonitorWidget(tk.Toplevel):
         if self._on_correct_sequence is not None:
             self._on_correct_sequence()
 
+    def _handle_repeat_sample(self) -> None:
+        if self._on_repeat_sample is not None:
+            self._on_repeat_sample()
+
+    def _handle_blank_click(self, _event: tk.Event | None = None) -> None:
+        if self._on_confirm_blank is not None:
+            self._on_confirm_blank()
+
+    def _handle_blank_ok_click(self) -> None:
+        if self._on_reset_blank_ok is not None:
+            self._on_reset_blank_ok()
+        elif self._on_confirm_blank is not None:
+            self._on_confirm_blank()
+
     def _bind_drag(self, widget: tk.Misc) -> None:
-        if widget in (self._btn_open, self._btn_fix, self._btn_del_combine):
+        if widget in (
+            self._btn_open,
+            self._btn_fix,
+            self._btn_del_combine,
+            self._btn_repeat,
+            self._btn_blank,
+            self._btn_blank_ok,
+        ):
             return
         widget.bind("<ButtonPress-1>", self._start_drag, add="+")
         widget.bind("<B1-Motion>", self._on_drag, add="+")
@@ -288,7 +432,7 @@ class FloatingMonitorWidget(tk.Toplevel):
         self._base_y = self.winfo_y()
         self._on_position_changed(self._base_x, self._base_y)
 
-    def _apply_theme(self, is_error: bool) -> None:
+    def _apply_theme(self, is_error: bool, is_pending: bool = False) -> None:
         if is_error:
             border = "#EF4444"
             bg = "#450A0A"
@@ -302,6 +446,19 @@ class FloatingMonitorWidget(tk.Toplevel):
             divider = "#7F1D1D"
             btn_bg = "#7F1D1D"
             status_fg = "#FCA5A5"
+        elif is_pending:
+            border = "#F59E0B"
+            bg = "#1F1606"
+            accent = "#F59E0B"
+            title_fg = "#FDE68A"
+            prev_fg = "#FEF3C7"
+            curr_fg = "#FBBF24"
+            total_fg = "#38BDF8"
+            badge_bg = "#B45309"
+            badge_fg = "#FEF3C7"
+            divider = "#78350F"
+            btn_bg = "#451A03"
+            status_fg = "#FBBF24"
         else:
             border = "#22C55E"
             bg = "#0F172A"
@@ -332,6 +489,7 @@ class FloatingMonitorWidget(tk.Toplevel):
         self._accent.configure(bg=accent)
         self._divider.configure(bg=divider)
         self._divider2.configure(bg=divider)
+        self._divider3.configure(bg=divider)
         self._lbl_prev_title.configure(bg=bg, fg=title_fg)
         self._lbl_prev_val.configure(bg=bg, fg=prev_fg)
         self._lbl_curr_title.configure(bg=bg, fg=title_fg)
@@ -352,35 +510,59 @@ class FloatingMonitorWidget(tk.Toplevel):
         has_error: bool,
         extra_count: int,
         status_text: str,
+        has_repeat_problem: bool = False,
+        show_fix_button: bool | None = None,
+        is_pending: bool = False,
+        blank_interval: int = 15,
+        blank_since: int = 0,
+        blank_remaining: int = 15,
         force_shake: bool = False,
     ) -> None:
-        """Atualiza números, total de arquivos da pasta, ações rápidas e tremor."""
+        """Atualiza números, total de arquivos da pasta, Branco, ações rápidas e tremor."""
         self._lbl_prev_val.configure(text=previous_sample or "-")
         self._lbl_curr_val.configure(text=current_sample or "-")
         self._lbl_count_badge.configure(text=f"{file_count}/{expected_label}")
         self._lbl_total_val.configure(text=str(total_folder_files))
 
-        max_len = 32 if (has_error or extra_count > 0) else 56
+        self._blank_interval = max(0, int(blank_interval))
+        self._blank_since = max(0, int(blank_since))
+        self._blank_remaining = max(0, int(blank_remaining))
+        self._update_blank_display()
+
+        max_len = 36 if (has_error or extra_count > 0 or has_repeat_problem) else 62
         self._lbl_status.configure(text=status_text[:max_len])
 
+        # Fluxo em etapas: 1º Excluir Combine; só depois mostra Repetir / Corrigir
         if extra_count > 0:
             self._btn_del_combine.configure(text=f"Excluir Combine ({extra_count})")
             if not self._btn_del_combine.winfo_ismapped():
                 self._btn_del_combine.pack(side="right", padx=(4, 0))
+            if self._btn_repeat.winfo_ismapped():
+                self._btn_repeat.pack_forget()
+            if self._btn_fix.winfo_ismapped():
+                self._btn_fix.pack_forget()
         else:
             if self._btn_del_combine.winfo_ismapped():
                 self._btn_del_combine.pack_forget()
 
-        if has_error:
-            if not self._btn_fix.winfo_ismapped():
-                self._btn_fix.pack(side="right", padx=(4, 0))
-        else:
-            if self._btn_fix.winfo_ismapped():
-                self._btn_fix.pack_forget()
+            if has_repeat_problem:
+                if not self._btn_repeat.winfo_ismapped():
+                    self._btn_repeat.pack(side="right", padx=(4, 0))
+            else:
+                if self._btn_repeat.winfo_ismapped():
+                    self._btn_repeat.pack_forget()
+
+            fix_visible = has_error if show_fix_button is None else bool(show_fix_button)
+            if fix_visible:
+                if not self._btn_fix.winfo_ismapped():
+                    self._btn_fix.pack(side="right", padx=(4, 0))
+            else:
+                if self._btn_fix.winfo_ismapped():
+                    self._btn_fix.pack_forget()
 
         became_error = has_error and not self._has_error
         self._has_error = has_error
-        self._apply_theme(is_error=has_error)
+        self._apply_theme(is_error=has_error, is_pending=(is_pending and not has_error))
 
         if has_error:
             if became_error or force_shake:
@@ -430,6 +612,105 @@ class FloatingMonitorWidget(tk.Toplevel):
             self.trigger_shake()
             self._schedule_repeat_shake()
 
+    def _update_blank_display(self) -> None:
+        if self._blank_interval <= 0:
+            self._blank_pulsing = False
+            self._cancel_blank_pulse()
+            if self._btn_blank.winfo_ismapped():
+                self._btn_blank.pack_forget()
+            if self._divider3.winfo_ismapped():
+                self._divider3.pack_forget()
+            return
+
+        if not self._divider3.winfo_ismapped():
+            self._divider3.pack(side="left", fill="y", padx=4, pady=2, before=self._btn_open)
+        if not self._btn_blank.winfo_ismapped():
+            self._btn_blank.pack(side="left", fill="y", padx=(4, 4), pady=1, before=self._btn_open)
+
+        self._lbl_blank_rem.configure(text=str(self._blank_remaining))
+        self._lbl_blank_sub.configure(text=f"({self._blank_since}/{self._blank_interval})")
+        should_pulse = self._blank_remaining <= 0
+
+        if should_pulse:
+            self._lbl_blank_title.configure(text="FAZER BRANCO")
+            if not self._btn_blank_ok.winfo_ismapped():
+                self._btn_blank_ok.pack(side="right", padx=(4, 0))
+            if not self._blank_pulsing:
+                self._blank_pulsing = True
+                self._blank_pulse_phase = True
+                self._apply_blank_theme()
+                self._schedule_blank_pulse()
+            else:
+                self._apply_blank_theme()
+        else:
+            self._lbl_blank_title.configure(text="BRANCO")
+            if self._btn_blank_ok.winfo_ismapped():
+                self._btn_blank_ok.pack_forget()
+            self._blank_pulsing = False
+            self._blank_pulse_phase = False
+            self._cancel_blank_pulse()
+            self._apply_blank_theme()
+
+    def _apply_blank_theme(self) -> None:
+        if self._blank_pulsing and self._blank_pulse_phase:
+            bg = "#FEF08A"
+            border = "#FFFFFF"
+            title_fg = "#78350F"
+            rem_fg = "#7C2D12"
+            sub_fg = "#92400E"
+            ball_fill = "#FFFFFF"
+            ball_outline = "#D97706"
+            ball_width = 2
+        elif self._blank_pulsing:
+            bg = "#D97706"
+            border = "#FDE047"
+            title_fg = "#FFFFFF"
+            rem_fg = "#FFFFFF"
+            sub_fg = "#FEF3C7"
+            ball_fill = "#FFFFFF"
+            ball_outline = "#FEF08A"
+            ball_width = 1.5
+        else:
+            bg = "#1E293B"
+            border = "#64748B"
+            title_fg = "#F8FAFC"
+            rem_fg = "#FFFFFF"
+            sub_fg = "#94A3B8"
+            ball_fill = "#FFFFFF"
+            ball_outline = "#CBD5E1"
+            ball_width = 1
+
+        self._btn_blank.configure(bg=bg, highlightbackground=border)
+        self._blank_top_row.configure(bg=bg)
+        self._blank_vals_row.configure(bg=bg)
+        self._blank_ball_canvas.configure(bg=bg)
+        self._blank_ball_canvas.itemconfigure(
+            self._blank_ball_id, fill=ball_fill, outline=ball_outline, width=ball_width
+        )
+        self._lbl_blank_title.configure(bg=bg, fg=title_fg)
+        self._lbl_blank_rem.configure(bg=bg, fg=rem_fg)
+        self._lbl_blank_sub.configure(bg=bg, fg=sub_fg)
+
+    def _schedule_blank_pulse(self) -> None:
+        if self._blank_pulse_after_id is not None or not self._blank_pulsing:
+            return
+        self._blank_pulse_after_id = self.after(420, self._on_blank_pulse_tick)
+
+    def _on_blank_pulse_tick(self) -> None:
+        self._blank_pulse_after_id = None
+        if self._blank_pulsing and self.winfo_exists():
+            self._blank_pulse_phase = not self._blank_pulse_phase
+            self._apply_blank_theme()
+            self._schedule_blank_pulse()
+
+    def _cancel_blank_pulse(self) -> None:
+        if self._blank_pulse_after_id is not None:
+            try:
+                self.after_cancel(self._blank_pulse_after_id)
+            except tk.TclError:
+                pass
+            self._blank_pulse_after_id = None
+
     def _cancel_repeat_shake(self) -> None:
         if self._repeat_shake_after_id is not None:
             try:
@@ -439,6 +720,7 @@ class FloatingMonitorWidget(tk.Toplevel):
             self._repeat_shake_after_id = None
 
     def destroy(self) -> None:
+        self._cancel_blank_pulse()
         self._cancel_repeat_shake()
         self._stop_shake()
         super().destroy()
