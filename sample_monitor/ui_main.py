@@ -1524,10 +1524,7 @@ class SampleVerifierApp(tk.Tk):
             self._blank_alerted = False
         self._update_panel_blank_card(interval, since_blank, remaining)
         if self._floating is not None and self._floating.winfo_exists():
-            self._floating._blank_interval = interval
-            self._floating._blank_since = since_blank
-            self._floating._blank_remaining = remaining
-            self._floating._update_blank_display()
+            self._floating.set_blank_state(interval, since_blank, remaining)
 
     def _update_panel_blank_card(self, interval: int, since_blank: int, remaining: int) -> None:
         if interval <= 0:

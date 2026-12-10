@@ -524,10 +524,7 @@ class FloatingMonitorWidget(tk.Toplevel):
         self._lbl_count_badge.configure(text=f"{file_count}/{expected_label}")
         self._lbl_total_val.configure(text=str(total_folder_files))
 
-        self._blank_interval = max(0, int(blank_interval))
-        self._blank_since = max(0, int(blank_since))
-        self._blank_remaining = max(0, int(blank_remaining))
-        self._update_blank_display()
+        self.set_blank_state(blank_interval, blank_since, blank_remaining)
 
         max_len = 36 if (has_error or extra_count > 0 or has_repeat_problem) else 62
         self._lbl_status.configure(text=status_text[:max_len])
@@ -571,6 +568,13 @@ class FloatingMonitorWidget(tk.Toplevel):
         else:
             self._cancel_repeat_shake()
             self._stop_shake()
+
+    def set_blank_state(self, interval: int, since: int, remaining: int) -> None:
+        """Atualiza a contagem do Branco e redesenha o bloco (OK aparece no limite)."""
+        self._blank_interval = max(0, int(interval))
+        self._blank_since = max(0, int(since))
+        self._blank_remaining = max(0, int(remaining))
+        self._update_blank_display()
 
     def trigger_shake(self) -> None:
         if self._dragging:
