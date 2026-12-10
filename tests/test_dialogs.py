@@ -7,6 +7,7 @@ from sample_monitor.dialogs import (
     ConfirmCombineDialog,
     ConfirmDialog,
     ConfirmRepeatDialog,
+    ConfirmRepeatManyDialog,
     ConfirmResetDialog,
 )
 
@@ -106,6 +107,24 @@ class ConfirmDialogTests(unittest.TestCase):
         self.root.after(100, act)
         ConfirmBlankDialog(self.root, 3, 3)
         self.assertEqual(seen, [True])
+
+    def test_repeat_many_dialog_lists_samples(self) -> None:
+        texts: list[str] = []
+
+        def act() -> None:
+            dialog = next(w for w in self.root.winfo_children() if isinstance(w, ConfirmDialog))
+            for label in dialog.winfo_children()[0].winfo_children():
+                if isinstance(label, tk.Label):
+                    texts.append(label.cget("text"))
+            dialog._choose_yes()
+
+        self.root.after(80, act)
+        dialog = ConfirmRepeatManyDialog(self.root, (("1001", 1), ("1003", 2)), "3")
+        self.assertTrue(dialog.confirmed)
+        joined = "\n".join(texts)
+        self.assertIn("2 amostras", joined)
+        self.assertIn("1001", joined)
+        self.assertIn("1003", joined)
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from tkinter import filedialog, ttk
 from typing import Callable
 import wave
 
-from .analyzer import AnalysisConfig, AnalysisResult, SUPPORTED_EXTENSIONS, analyze_folder
+from .analyzer import AnalysisConfig, AnalysisResult, SampleRecord, SUPPORTED_EXTENSIONS, analyze_folder
 from .config import (
     AppSettings,
     DEFAULT_CONFIG_PATH,
@@ -33,6 +33,7 @@ from .dialogs import (
     ConfirmBlankDialog,
     ConfirmCombineDialog,
     ConfirmRepeatDialog,
+    ConfirmRepeatManyDialog,
     ConfirmResetDialog,
 )
 from .ui_floating import FloatingMonitorWidget
@@ -398,6 +399,11 @@ class SampleVerifierApp(tk.Tk):
         self.var_only_new = tk.BooleanVar(value=self._settings.only_new_files_mode)
         self.var_warn_unrec = tk.BooleanVar(value=self._settings.warn_unrecognized)
         self.var_sound = tk.BooleanVar(value=self._settings.sound_alert)
+        self.var_alert_scope = tk.StringVar(value="all")  # "all" | "one" (aplicar Repetir/Ignorar a todos ou ao selecionado)
+        self.var_table_filter = tk.StringVar(value="all")  # "all" | "errors"
+        self._selected_alert_key: tuple[str, str] | None = None
+        self._panel_alerts: list = []
+        self._panel_result: AnalysisResult | None = None
         self.var_blank_interval = tk.IntVar(value=max(0, int(self._settings.blank_interval_samples)))
 
     # --- Paleta e ajudantes de construção -------------------------------------------------
@@ -559,7 +565,13 @@ class SampleVerifierApp(tk.Tk):
         )
 
     def _segment(
-        self, parent: tk.Misc, text: str, var: tk.Variable, value: object, command: Callable[[], None] | None = None
+        self,
+        parent: tk.Misc,
+        text: str,
+        var: tk.Variable,
+        value: object,
+        command: Callable[[], None] | None = None,
+        padx: int = 14,
     ) -> tk.Radiobutton:
         """Opção de um controle segmentado (rádio em forma de botão)."""
         return tk.Radiobutton(
@@ -577,7 +589,7 @@ class SampleVerifierApp(tk.Tk):
             disabledforeground="#64748B",
             bd=0,
             highlightthickness=0,
-            padx=14,
+            padx=padx,
             pady=6,
             cursor="hand2",
             command=command,
@@ -768,6 +780,12 @@ class SampleVerifierApp(tk.Tk):
         alerts_header = tk.Frame(alerts_panel, bg=self._CARD)
         alerts_header.pack(fill="x", pady=(0, 8))
         self._lbl(alerts_header, "Alertas e verificações", 11, True, "#F8FAFC").pack(side="left")
+        scope_group = self._segment_group(alerts_header)
+        scope_group.pack(side="right")
+        for text, value in (("Todos", "all"), ("Individual", "one")):
+            self._segment(
+                scope_group, text, self.var_alert_scope, value, self._on_alert_scope_changed, padx=10
+            ).pack(side="left", padx=(0, 1))
 
         actions_row = tk.Frame(alerts_panel, bg=self._CARD)
         actions_row.pack(fill="x", pady=(0, 8))
@@ -775,9 +793,9 @@ class SampleVerifierApp(tk.Tk):
             actions_row, "Excluir combine", "#B45309", self._delete_combine_files
         )
         self._btn_panel_del_combine.pack(side="left")
-        self._btn_panel_repeat = self._action_btn(actions_row, "Repetir", "#B91C1C", self._repeat_problem_sample)
+        self._btn_panel_repeat = self._action_btn(actions_row, "Repetir", "#15803D", self._repeat_from_panel)
         self._btn_panel_repeat.pack(side="left", padx=(6, 0))
-        self._btn_panel_fix = self._action_btn(actions_row, "Corrigir", "#15803D", self._correct_sequence_from_folder)
+        self._btn_panel_fix = self._action_btn(actions_row, "Ignorar", "#B91C1C", self._ignore_from_panel)
         self._btn_panel_fix.pack(side="left", padx=(6, 0))
 
         self._alerts_text = tk.Text(
@@ -798,12 +816,21 @@ class SampleVerifierApp(tk.Tk):
         self._alerts_text.tag_configure("muted", foreground="#94A3B8", font=(self._FONT, 9))
         self._alerts_text.tag_configure("err_title", foreground="#FCA5A5", font=(self._FONT, 10, "bold"))
         self._alerts_text.tag_configure("err_body", foreground="#FEE2E2", font=(self._FONT, 10))
+        self._alerts_text.tag_configure("alert_sel", background="#1E3A5F")
 
     def _build_table_panel(self, bottom: tk.Misc) -> None:
         table_panel = self._card(bottom)
         table_panel.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
-        self._lbl(table_panel, "Sequência detectada na pasta", 11, True, "#F8FAFC").pack(anchor="w", pady=(0, 8))
+        table_header = tk.Frame(table_panel, bg=self._CARD)
+        table_header.pack(fill="x", pady=(0, 8))
+        self._lbl(table_header, "Sequência detectada na pasta", 11, True, "#F8FAFC").pack(side="left")
+        filter_group = self._segment_group(table_header)
+        filter_group.pack(side="right")
+        for text, value in (("Todas", "all"), ("Só erros", "errors")):
+            self._segment(
+                filter_group, text, self.var_table_filter, value, self._on_table_filter_changed, padx=10
+            ).pack(side="left", padx=(0, 1))
 
         tree_wrap = tk.Frame(table_panel, bg=self._CARD)
         tree_wrap.pack(fill="both", expand=True)
@@ -1413,7 +1440,7 @@ class SampleVerifierApp(tk.Tk):
             )
 
     def _repeat_problem_sample(self, confirm_override: bool | None = None) -> None:
-        """Exclui (envia para a Lixeira) os arquivos de amostra com quantidade errada após Sim/Não."""
+        """Caixa flutuante: exclui (Lixeira) os arquivos da última amostra com quantidade errada."""
         if self._last_result is None or not self._last_result.problem_samples:
             return
         if self._last_result.extra_flagged_files:
@@ -1422,14 +1449,41 @@ class SampleVerifierApp(tk.Tk):
                 is_error=True,
             )
             return
-        target = self._last_result.problem_samples[-1]
-        if confirm_override is None:
-            dialog = ConfirmRepeatDialog(
-                self,
-                sample_id=target.display_id,
-                file_count=target.file_count,
-                expected_label=self._last_result.expected_label,
+        self._repeat_samples([self._last_result.problem_samples[-1]], confirm_override)
+
+    def _repeat_from_panel(self, confirm_override: bool | None = None) -> None:
+        """Painel: Repetir em todas as amostras com erro ou só na selecionada (escopo Individual)."""
+        if self._last_result is None:
+            return
+        if self._last_result.extra_flagged_files:
+            self._set_footer(
+                "Exclua primeiro o(s) arquivo(s) combine; depois use Repetir.",
+                is_error=True,
             )
+            return
+        targets = self._repeat_targets()
+        if not targets:
+            return
+        self._repeat_samples(targets, confirm_override)
+
+    def _repeat_samples(self, targets: list[SampleRecord], confirm_override: bool | None = None) -> None:
+        """Confirma (Sim/Não), envia os arquivos das amostras para a Lixeira e relê a pasta."""
+        if self._last_result is None or not targets:
+            return
+        if confirm_override is None:
+            if len(targets) == 1:
+                dialog: ConfirmRepeatDialog | ConfirmRepeatManyDialog = ConfirmRepeatDialog(
+                    self,
+                    sample_id=targets[0].display_id,
+                    file_count=targets[0].file_count,
+                    expected_label=self._last_result.expected_label,
+                )
+            else:
+                dialog = ConfirmRepeatManyDialog(
+                    self,
+                    tuple((t.display_id, t.file_count) for t in targets),
+                    self._last_result.expected_label,
+                )
             confirmed = dialog.confirmed
         else:
             confirmed = confirm_override
@@ -1440,25 +1494,166 @@ class SampleVerifierApp(tk.Tk):
         folder = Path(self._clean_folder_str())
         removed = 0
         removed_names: set[str] = set()
-        for filename in target.files:
-            if _move_to_recycle_bin(folder / filename):
-                removed += 1
-                removed_names.add(filename)
+        for target in targets:
+            for filename in target.files:
+                if _move_to_recycle_bin(folder / filename):
+                    removed += 1
+                    removed_names.add(filename)
 
         if removed_names:
             self._corrected_files = frozenset(
                 f for f in self._corrected_files if f not in removed_names
             )
+        target_ids = [t.display_id for t in targets]
         self._floating_muted_alerts = {
             key
             for key in self._floating_muted_alerts
-            if target.display_id not in key[1]
+            if not any(sample_id in key[1] for sample_id in target_ids)
         }
         self._run_analysis_and_update(check_batch_end=self._last_check_batch_end)
+        if len(targets) == 1:
+            message = f"Amostra {targets[0].display_id} ({removed} arquivo(s)) removida para refazer a leitura."
+        else:
+            message = (
+                f"{len(targets)} amostras ({', '.join(target_ids)}) — {removed} arquivo(s) "
+                "removidos para refazer a leitura."
+            )
+        self._set_footer(message, is_error=False)
+
+    # --- Escopo dos alertas (Todos / Individual) e botões do Painel ---------------------------
+    @staticmethod
+    def _alert_key(alert: object) -> tuple[str, str]:
+        return (alert.kind, alert.detail)  # type: ignore[attr-defined]
+
+    def _selected_alert_index(self) -> int | None:
+        keys = [self._alert_key(a) for a in self._panel_alerts]
+        if not keys:
+            return None
+        if self._selected_alert_key in keys:
+            return keys.index(self._selected_alert_key)
+        return 0
+
+    def _select_alert(self, index: int) -> None:
+        if not 0 <= index < len(self._panel_alerts):
+            return
+        self._selected_alert_key = self._alert_key(self._panel_alerts[index])
+        if self.var_alert_scope.get() != "one":
+            self.var_alert_scope.set("one")
+        self._on_alert_scope_changed()
+
+    def _on_alert_scope_changed(self) -> None:
+        individual = self.var_alert_scope.get() == "one"
+        if individual:
+            idx = self._selected_alert_index()
+            self._selected_alert_key = None if idx is None else self._alert_key(self._panel_alerts[idx])
+        self._alerts_text.configure(cursor="hand2" if individual and self._panel_alerts else "arrow")
+        self._apply_alert_selection()
+        self._update_panel_action_buttons()
+
+    def _apply_alert_selection(self) -> None:
+        text = self._alerts_text
+        text.tag_remove("alert_sel", "1.0", "end")
+        if not self._panel_alerts:
+            return
+        if self.var_alert_scope.get() == "one":
+            idx = self._selected_alert_index()
+            indices = [] if idx is None else [idx]
+        else:
+            indices = list(range(len(self._panel_alerts)))
+        for i in indices:
+            span = text.tag_ranges(f"alert_{i}")
+            if span:
+                text.tag_add("alert_sel", span[0], span[1])
+
+    def _repeat_targets(self) -> list[SampleRecord]:
+        result = self._panel_result
+        if result is None:
+            return []
+        problems = list(result.problem_samples)
+        if self.var_alert_scope.get() != "one":
+            return problems
+        idx = self._selected_alert_index()
+        if idx is None:
+            return []
+        sample_id = self._panel_alerts[idx].sample_id
+        return [rec for rec in problems if sample_id and rec.display_id == sample_id]
+
+    def _update_panel_action_buttons(self) -> None:
+        result = self._panel_result
+        extra = len(result.extra_flagged_files) if result is not None else 0
+        repeat_enabled = bool(self._repeat_targets()) and extra == 0
+        self._btn_panel_repeat.configure(
+            state="normal" if repeat_enabled else "disabled",
+            bg="#16A34A" if repeat_enabled else "#1E293B",
+        )
+        ignore_enabled = bool(self._panel_alerts)
+        self._btn_panel_fix.configure(
+            state="normal" if ignore_enabled else "disabled",
+            bg="#DC2626" if ignore_enabled else "#1E293B",
+        )
+
+    def _ignore_from_panel(self) -> None:
+        """Ignorar: todos os alertas (releitura) ou só o selecionado (escopo Individual)."""
+        if self.var_alert_scope.get() != "one":
+            self._correct_sequence_from_folder()
+            return
+        idx = self._selected_alert_index()
+        if idx is None or self._last_result is None:
+            return
+        alert = self._panel_alerts[idx]
+        self._floating_muted_alerts.add(self._alert_key(alert))
+        try:
+            cfg: AnalysisConfig | None = self._build_analysis_config(check_batch_end=self._last_check_batch_end)
+        except ValueError:
+            cfg = None
+        self._render_result(self._last_result, cfg)
         self._set_footer(
-            f"Amostra {target.display_id} ({removed} arquivo(s)) removida para refazer a leitura.",
+            f"Ignorado na caixa flutuante: {alert.title}"
+            f"{' (' + alert.sample_id + ')' if alert.sample_id else ''}. O alerta continua no Painel.",
             is_error=False,
         )
+
+    # --- Tabela ---------------------------------------------------------------------------
+    _STATUS_LABELS = {
+        "ok": "OK",
+        "in_progress": "Em andamento",
+        "incomplete": "Incompleta",
+        "repeated": "Repetida",
+        "out_of_order": "Fora de ordem",
+    }
+
+    def _render_table(self, result: AnalysisResult) -> None:
+        """Mostra mais recentes no topo; o filtro pode limitar a amostras com erro."""
+        for row_id in self._tree.get_children():
+            self._tree.delete(row_id)
+        errors_only = self.var_table_filter.get() == "errors"
+        shown = 0
+        for rec in reversed(result.samples):
+            tag = "ok"
+            if rec.status == "in_progress":
+                tag = "in_progress"
+            elif rec.status in ("incomplete", "repeated", "out_of_order"):
+                tag = "error"
+            if errors_only and tag != "error":
+                continue
+            self._tree.insert(
+                "",
+                "end",
+                values=(
+                    rec.display_id,
+                    f"{rec.file_count}/{result.expected_label}",
+                    self._STATUS_LABELS.get(rec.status, rec.status),
+                    rec.note,
+                ),
+                tags=(tag,),
+            )
+            shown += 1
+        if errors_only and shown == 0:
+            self._tree.insert("", "end", values=("—", "", "Nenhum erro", ""), tags=("ok",))
+
+    def _on_table_filter_changed(self) -> None:
+        if self._last_result is not None:
+            self._render_table(self._last_result)
 
     def _delete_combine_files(self, confirm_override: bool | None = None) -> None:
         """Após Sim/Não, move os arquivos extras (combine/combined) para a Lixeira e reanalisa."""
@@ -1536,6 +1731,8 @@ class SampleVerifierApp(tk.Tk):
 
     def _render_result(self, result: AnalysisResult, cfg: AnalysisConfig | None = None) -> None:
         panel_alerts = list(result.alerts)
+        self._panel_alerts = panel_alerts
+        self._panel_result = result
         floating_alerts = [
             a for a in result.alerts if (a.kind, a.detail) not in self._floating_muted_alerts
         ]
@@ -1574,15 +1771,6 @@ class SampleVerifierApp(tk.Tk):
             fg="#FCA5A5" if panel_has_error else "#4ADE80",
         )
 
-        self._btn_panel_fix.configure(
-            state="normal" if panel_has_error else "disabled",
-            bg="#16A34A" if panel_has_error else "#1E293B",
-        )
-        repeat_enabled = has_repeat_problem and total_extra_count == 0
-        self._btn_panel_repeat.configure(
-            state="normal" if repeat_enabled else "disabled",
-            bg="#DC2626" if repeat_enabled else "#1E293B",
-        )
         self._btn_panel_del_combine.configure(
             state="normal" if total_extra_count > 0 else "disabled",
             bg="#D97706" if total_extra_count > 0 else "#1E293B",
@@ -1627,45 +1815,23 @@ class SampleVerifierApp(tk.Tk):
                     f"ARQUIVOS EXTRAS (COMBINE) ENCONTRADOS: {total_extra_count}\n\n",
                     "err_title",
                 )
-            for idx, alert in enumerate(panel_alerts, start=1):
-                self._alerts_text.insert("end", f"{idx}. {alert.title}\n", "err_title")
+            for idx, alert in enumerate(panel_alerts):
+                block_start = self._alerts_text.index("end-1c")
+                self._alerts_text.insert("end", f"{idx + 1}. {alert.title}\n", "err_title")
                 self._alerts_text.insert("end", f"   {alert.detail}\n\n", "err_body")
+                tag = f"alert_{idx}"
+                self._alerts_text.tag_add(tag, block_start, self._alerts_text.index("end-1c"))
+                self._alerts_text.tag_bind(tag, "<Button-1>", lambda _e, i=idx: self._select_alert(i))
             if muted_count > 0:
                 self._alerts_text.insert(
                     "end",
-                    "(Erro mantido no Painel; caixa flutuante liberada em verde após Corrigir)\n",
+                    "(Erro mantido no Painel; caixa flutuante liberada em verde após Ignorar)\n",
                     "muted",
                 )
         self._alerts_text.configure(state="disabled")
+        self._on_alert_scope_changed()
 
-        # Renderiza tabela (mostra mais recentes no topo para fácil leitura)
-        for row_id in self._tree.get_children():
-            self._tree.delete(row_id)
-
-        status_labels = {
-            "ok": "OK",
-            "in_progress": "Em andamento",
-            "incomplete": "Incompleta",
-            "repeated": "REPETIDA",
-            "out_of_order": "FORA DE ORDEM",
-        }
-        for rec in reversed(result.samples):
-            tag = "ok"
-            if rec.status == "in_progress":
-                tag = "in_progress"
-            elif rec.status in ("incomplete", "repeated", "out_of_order"):
-                tag = "error"
-            self._tree.insert(
-                "",
-                "end",
-                values=(
-                    rec.display_id,
-                    f"{rec.file_count}/{result.expected_label}",
-                    status_labels.get(rec.status, rec.status),
-                    rec.note,
-                ),
-                tags=(tag,),
-            )
+        self._render_table(result)
 
         # Atualiza widget flutuante se ligado (considera apenas erros não movidos para o Painel)
         alert_sig = tuple((a.kind, a.detail) for a in floating_alerts)
@@ -1770,6 +1936,9 @@ class SampleVerifierApp(tk.Tk):
         self._card_alert_val.configure(text="0", fg="#4ADE80")
         self._btn_panel_fix.configure(state="disabled", bg="#1E293B")
         self._btn_panel_repeat.configure(state="disabled", bg="#1E293B")
+        self._panel_alerts = []
+        self._panel_result = None
+        self._selected_alert_key = None
         self._btn_panel_del_combine.configure(state="disabled", bg="#1E293B", text="Excluir combine")
 
         self._alerts_text.configure(state="normal")

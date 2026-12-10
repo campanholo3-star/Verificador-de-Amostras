@@ -340,6 +340,9 @@ class FloatingMonitorWidget(tk.Toplevel):
             self._on_repeat_sample()
 
     def _handle_blank_click(self, _event: tk.Event | None = None) -> None:
+        # Só dá para reiniciar o Branco quando a contagem termina
+        if self._blank_remaining > 0:
+            return
         if self._on_confirm_blank is not None:
             self._on_confirm_blank()
 
@@ -638,6 +641,7 @@ class FloatingMonitorWidget(tk.Toplevel):
         if not self._btn_blank.winfo_ismapped():
             self._btn_blank.pack(side="left", fill="y", pady=1)
 
+        self._set_blank_cursor(self._blank_remaining <= 0)
         ratio = min(self._blank_since, self._blank_interval) / self._blank_interval
         self._blank_bar.coords(self._blank_bar_fill, 0, 0, round(_BAR_WIDTH * ratio), _BAR_HEIGHT)
         self._lbl_blank_sub.configure(text=f"{self._blank_since} de {self._blank_interval}")
@@ -665,6 +669,19 @@ class FloatingMonitorWidget(tk.Toplevel):
             self._blank_pulse_phase = False
             self._cancel_blank_pulse()
             self._apply_blank_theme()
+
+    def _set_blank_cursor(self, clickable: bool) -> None:
+        cursor = "hand2" if clickable else "arrow"
+        for widget in (
+            self._btn_blank,
+            self._blank_top_row,
+            self._blank_ball_canvas,
+            self._lbl_blank_title,
+            self._blank_vals_row,
+            self._lbl_blank_sub,
+            self._blank_bar,
+        ):
+            widget.configure(cursor=cursor)
 
     def _apply_blank_theme(self) -> None:
         if self._blank_pulsing and self._blank_pulse_phase:

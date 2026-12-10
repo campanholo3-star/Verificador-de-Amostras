@@ -170,6 +170,28 @@ class ConfirmRepeatDialog(ConfirmDialog):
         )
 
 
+class ConfirmRepeatManyDialog(ConfirmDialog):
+    """Confirma a exclusão dos arquivos de várias amostras com quantidade errada, listando até 6."""
+
+    def __init__(self, master: tk.Misc, items: tuple[tuple[str, int], ...], expected_label: str) -> None:
+        shown = items[:6]
+        lines = "\n".join(f"• Amostra {sample_id} — {count} arquivo(s)" for sample_id, count in shown)
+        if len(items) > len(shown):
+            lines += f"\n… e mais {len(items) - len(shown)}"
+        super().__init__(
+            master,
+            title="Repetir Amostras",
+            heading=f"Deseja excluir os arquivos de {len(items)} amostras?",
+            body=(
+                f"{lines}\n\nEsperado: {expected_label} arquivo(s) por amostra.\n"
+                "Ao escolher Sim, esses arquivos serão enviados para a Lixeira e a contagem "
+                "voltará para antes delas até refazer a leitura."
+            ),
+            yes_bg="#DC2626",
+            yes_active_bg="#B91C1C",
+        )
+
+
 class ConfirmCombineDialog(ConfirmDialog):
     """Confirma a exclusão dos arquivos combine, listando até 6 nomes."""
 

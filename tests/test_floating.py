@@ -39,6 +39,23 @@ class FloatingBlankTests(unittest.TestCase):
         self.widget.update()
         self.assertFalse(self.widget._btn_blank.winfo_ismapped())
 
+    def test_blank_box_click_is_ignored_before_limit(self) -> None:
+        clicks: list[int] = []
+        widget = FloatingMonitorWidget(
+            self.root, lambda: None, lambda x, y: None, on_confirm_blank=lambda: clicks.append(1)
+        )
+        try:
+            widget.set_blank_state(3, 1, 2)
+            widget._handle_blank_click()
+            self.assertEqual(clicks, [])
+            self.assertNotEqual(str(widget._btn_blank.cget("cursor")), "hand2")
+            widget.set_blank_state(3, 3, 0)
+            widget._handle_blank_click()
+            self.assertEqual(clicks, [1])
+            self.assertEqual(str(widget._btn_blank.cget("cursor")), "hand2")
+        finally:
+            widget.destroy()
+
 
 class FloatingLayoutTests(unittest.TestCase):
     def setUp(self) -> None:
