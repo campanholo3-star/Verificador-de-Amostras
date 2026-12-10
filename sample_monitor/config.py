@@ -89,6 +89,11 @@ def compute_blank_progress(
     return (since_blank, remaining, effective_baseline)
 
 
+def blank_limit_reached(interval: int, remaining: int, already_alerted: bool) -> bool:
+    """True uma única vez quando o Branco chega ao limite (e só se o Branco estiver ativo)."""
+    return interval > 0 and remaining <= 0 and not already_alerted
+
+
 def _normalize_folder(folder: str) -> str:
     return os.path.normcase(os.path.normpath(folder.strip()))
 

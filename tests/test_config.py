@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sample_monitor.config import (
     AppSettings,
+    blank_limit_reached,
     load_settings,
     resolve_blank_baseline,
     save_settings,
@@ -45,6 +46,24 @@ class BlankBaselineTests(unittest.TestCase):
             loaded = load_settings(path)
         self.assertEqual(loaded.blank_baseline_completed, 5)
         self.assertEqual(loaded.blank_baseline_folder, "C:/x/y")
+
+
+class BlankLimitTests(unittest.TestCase):
+    def test_alerts_when_remaining_hits_zero(self) -> None:
+        self.assertTrue(blank_limit_reached(15, 0, False))
+
+    def test_does_not_repeat_after_alert(self) -> None:
+        self.assertFalse(blank_limit_reached(15, 0, True))
+
+    def test_no_alert_while_remaining(self) -> None:
+        self.assertFalse(blank_limit_reached(15, 3, False))
+
+    def test_disabled_interval_never_alerts(self) -> None:
+        self.assertFalse(blank_limit_reached(0, 0, False))
+
+    def test_lowered_interval_alerts_once(self) -> None:
+        self.assertTrue(blank_limit_reached(5, 0, False))
+        self.assertFalse(blank_limit_reached(5, 0, True))
 
 
 if __name__ == "__main__":

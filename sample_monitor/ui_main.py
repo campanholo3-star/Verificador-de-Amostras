@@ -24,6 +24,7 @@ from .config import (
     compute_blank_progress,
     get_resource_path,
     load_settings,
+    blank_limit_reached,
     resolve_blank_baseline,
     save_settings,
 )
@@ -725,6 +726,7 @@ class SampleVerifierApp(tk.Tk):
             self._settings.blank_baseline_folder,
             self._settings.folder_path,
         )
+        self._blank_alerted: bool = False
 
         self._init_vars()
         self._configure_styles()
@@ -1503,8 +1505,23 @@ class SampleVerifierApp(tk.Tk):
     def _on_blank_interval_changed(self, _event: tk.Event | None = None) -> None:
         self._refresh_blank_ui_only()
 
+    def _notify_blank_limit(self, interval: int, remaining: int) -> None:
+        """Toca som e treme a caixa uma única vez quando o Branco atinge o limite."""
+        if remaining > 0 or interval <= 0:
+            self._blank_alerted = False
+            return
+        if not blank_limit_reached(interval, remaining, self._blank_alerted):
+            return
+        self._blank_alerted = True
+        if self.var_sound.get() and self._toggle.is_on:
+            _play_alert_sound()
+        if self._floating is not None and self._floating.winfo_exists():
+            self._floating.trigger_shake()
+
     def _refresh_blank_ui_only(self) -> None:
         interval, _, since_blank, remaining = self._current_blank_counts()
+        if remaining > 0 or interval <= 0:
+            self._blank_alerted = False
         self._update_panel_blank_card(interval, since_blank, remaining)
         if self._floating is not None and self._floating.winfo_exists():
             self._floating._blank_interval = interval
@@ -2104,6 +2121,7 @@ class SampleVerifierApp(tk.Tk):
 
         if new_error_occurred and self.var_sound.get() and self._toggle.is_on:
             _play_alert_sound()
+        self._notify_blank_limit(blank_interval, blank_remaining)
 
         if floating_has_error:
             combine_first = [a for a in floating_alerts if a.kind == "combine"]
