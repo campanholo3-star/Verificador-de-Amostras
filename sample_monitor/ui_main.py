@@ -1849,6 +1849,9 @@ class SampleVerifierApp(tk.Tk):
             and result.samples[-1].status == "ok"
         )
 
+        # Laranja = analisando (amostra atual ainda recebendo arquivos); vale também com erros já ignorados
+        floating_pending = (not floating_has_error) and (pending_sample is not None)
+
         is_auto_mode = cfg is not None and cfg.sequence_mode == "automatic"
         ok_prefix = "Automático" if is_auto_mode else "Em sequência"
 
@@ -1864,17 +1867,19 @@ class SampleVerifierApp(tk.Tk):
                     status_text = f"Erro: {floating_extra_count} {noun} combine na pasta"
                 else:
                     status_text = f"Erro: {floating_alerts[0].title}"
+            elif floating_pending and pending_sample is not None:
+                # Contando os arquivos da amostra atual: laranja, mesmo com erros já ignorados no Painel
+                status_text = (
+                    f"Lendo {pending_sample.display_id} "
+                    f"({pending_sample.file_count}/{result.expected_label}) · "
+                    + (f"erro no painel ({muted_count})" if muted_count > 0 else "aguardando")
+                )
             elif muted_count > 0:
                 status_text = f"Erro no painel ({muted_count}) · {done_text}"
             elif self._just_corrected:
                 status_text = f"Corrigido · {done_text} ({total_folder_files} arquivos)"
             elif batch_complete:
                 status_text = f"Lote completo · {done_text}"
-            elif is_pending and pending_sample is not None:
-                status_text = (
-                    f"Lendo {pending_sample.display_id} "
-                    f"({pending_sample.file_count}/{result.expected_label}) · aguardando"
-                )
             elif result.total_samples == 0:
                 status_text = f"{ok_prefix} · aguardando arquivos"
             else:
@@ -1895,7 +1900,7 @@ class SampleVerifierApp(tk.Tk):
                 status_text=status_text,
                 has_repeat_problem=floating_repeat_problem,
                 show_fix_button=show_fix_button,
-                is_pending=is_pending,
+                is_pending=floating_pending,
                 blank_interval=blank_interval,
                 blank_since=blank_since,
                 blank_remaining=blank_remaining,
