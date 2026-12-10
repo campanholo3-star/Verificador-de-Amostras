@@ -26,8 +26,13 @@ class ConfirmDialog(tk.Toplevel):
         self.confirmed = False
         self.title(title)
         self.resizable(False, False)
-        self.transient(master)
-        self.grab_set()
+        # Os diálogos também nascem na caixa flutuante, com o painel minimizado: um diálogo
+        # "transient" de janela minimizada fica invisível e trava o app. Só vincula se o painel
+        # estiver à vista, e fica sempre acima da caixa flutuante (que é topmost).
+        master_visible = bool(master.winfo_viewable()) and master.winfo_toplevel().state() == "normal"
+        if master_visible:
+            self.transient(master)
+        self.attributes("-topmost", True)
         self.configure(bg=_BG)
 
         frame = tk.Frame(self, bg=_BG, padx=20, pady=18)
@@ -105,9 +110,20 @@ class ConfirmDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self._choose_no)
 
         self.update_idletasks()
-        px = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
-        py = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        if master_visible:
+            px = master.winfo_rootx() + (master.winfo_width() - self.winfo_width()) // 2
+            py = master.winfo_rooty() + (master.winfo_height() - self.winfo_height()) // 2
+        else:
+            px = (self.winfo_screenwidth() - self.winfo_width()) // 2
+            py = (self.winfo_screenheight() - self.winfo_height()) // 3
         self.geometry(f"+{max(20, px)}+{max(20, py)}")
+        self.lift()
+        try:
+            self.wait_visibility()
+            self.grab_set()
+        except tk.TclError:
+            pass
+        self.focus_force()
         self.wait_window(self)
 
     def _choose_yes(self) -> None:

@@ -78,5 +78,34 @@ class ConfirmDialogTests(unittest.TestCase):
         self.assertIn("mais 3", body)
 
 
+    def test_dialog_is_visible_when_master_is_minimized(self) -> None:
+        """Repetir/Excluir/Branco partem da caixa flutuante: o painel pode estar minimizado."""
+        self.root.update()
+        self.root.iconify()
+        self.root.update()
+        seen: list[tuple[int, bool]] = []
+
+        def act() -> None:
+            dialog = next(w for w in self.root.winfo_children() if isinstance(w, ConfirmDialog))
+            seen.append((dialog.winfo_viewable(), bool(dialog.attributes("-topmost"))))
+            dialog._choose_yes()
+
+        self.root.after(250, act)
+        dialog = ConfirmRepeatDialog(self.root, "1003", 2, "3")
+        self.assertEqual(seen, [(1, True)])
+        self.assertTrue(dialog.confirmed)
+
+    def test_dialog_stays_above_topmost_floating_box(self) -> None:
+        seen: list[bool] = []
+
+        def act() -> None:
+            dialog = next(w for w in self.root.winfo_children() if isinstance(w, ConfirmDialog))
+            seen.append(bool(dialog.attributes("-topmost")))
+            dialog._choose_no()
+
+        self.root.after(100, act)
+        ConfirmBlankDialog(self.root, 3, 3)
+        self.assertEqual(seen, [True])
+
 if __name__ == "__main__":
     unittest.main()
