@@ -398,6 +398,14 @@ class SampleVerifierApp(tk.Tk):
         self.var_sound = tk.BooleanVar(value=self._settings.sound_alert)
         self.var_blank_interval = tk.IntVar(value=max(0, int(self._settings.blank_interval_samples)))
 
+    # --- Paleta e ajudantes de construção -------------------------------------------------
+    _BG = "#0B1120"
+    _HEADER_BG = "#0F172A"
+    _CARD = "#111827"
+    _BORDER = "#1E293B"
+    _FONT = "Segoe UI"
+    _EXTRACTION_CHOICES = (("auto", "Automático"), ("first_block", "1º bloco do nome"))
+
     def _configure_styles(self) -> None:
         style = ttk.Style(self)
         try:
@@ -411,55 +419,249 @@ class SampleVerifierApp(tk.Tk):
             foreground="#E2E8F0",
             fieldbackground="#111827",
             borderwidth=0,
-            rowheight=26,
-            font=("Segoe UI", 9),
+            bordercolor="#111827",
+            lightcolor="#111827",
+            darkcolor="#111827",
+            rowheight=28,
+            font=(self._FONT, 10),
         )
         style.configure(
             "Dark.Treeview.Heading",
             background="#1E293B",
-            foreground="#94A3B8",
-            font=("Segoe UI", 9, "bold"),
+            foreground="#CBD5E1",
+            font=(self._FONT, 9, "bold"),
             borderwidth=0,
+            padding=(6, 5),
         )
-        style.map("Dark.Treeview", background=[("selected", "#1D4ED8")])
+        style.map("Dark.Treeview", background=[("selected", "#1D4ED8")], foreground=[("selected", "#FFFFFF")])
+
+        style.configure(
+            "Dark.TNotebook",
+            background=self._BG,
+            borderwidth=0,
+            bordercolor=self._BG,
+            lightcolor=self._BG,
+            darkcolor=self._BG,
+            tabmargins=(16, 8, 16, 0),
+        )
+        style.configure(
+            "Dark.TNotebook.Tab",
+            background="#111827",
+            foreground="#94A3B8",
+            font=(self._FONT, 11, "bold"),
+            padding=(22, 9),
+            borderwidth=0,
+            bordercolor="#111827",
+            lightcolor="#111827",
+            darkcolor="#111827",
+            focuscolor="#111827",
+        )
+        style.map(
+            "Dark.TNotebook.Tab",
+            bordercolor=[("selected", "#1E293B")],
+            lightcolor=[("selected", "#1E293B")],
+            darkcolor=[("selected", "#1E293B")],
+            background=[("selected", "#1E293B"), ("active", "#18233A")],
+            foreground=[("selected", "#F8FAFC"), ("active", "#E2E8F0")],
+            focuscolor=[("selected", "#1E293B"), ("!selected", "#111827")],
+        )
+
+        style.configure(
+            "Dark.TCombobox",
+            fieldbackground="#0F172A",
+            background="#1E293B",
+            foreground="#F8FAFC",
+            arrowcolor="#CBD5E1",
+            bordercolor="#334155",
+            lightcolor="#334155",
+            darkcolor="#334155",
+            selectbackground="#0F172A",
+            selectforeground="#F8FAFC",
+            padding=5,
+        )
+        style.map(
+            "Dark.TCombobox",
+            fieldbackground=[("readonly", "#0F172A")],
+            foreground=[("readonly", "#F8FAFC")],
+            selectbackground=[("readonly", "#0F172A")],
+            selectforeground=[("readonly", "#F8FAFC")],
+            arrowcolor=[("disabled", "#64748B")],
+        )
+        self.option_add("*TCombobox*Listbox.background", "#0F172A")
+        self.option_add("*TCombobox*Listbox.foreground", "#F8FAFC")
+        self.option_add("*TCombobox*Listbox.selectBackground", "#2563EB")
+        self.option_add("*TCombobox*Listbox.selectForeground", "#FFFFFF")
+        self.option_add("*TCombobox*Listbox.font", (self._FONT, 10))
+
+        style.configure(
+            "Vertical.TScrollbar",
+            background="#334155",
+            troughcolor="#0F172A",
+            bordercolor="#0F172A",
+            lightcolor="#334155",
+            darkcolor="#334155",
+            arrowcolor="#CBD5E1",
+        )
+        style.map("Vertical.TScrollbar", background=[("active", "#475569")])
+
+    def _lbl(
+        self,
+        parent: tk.Misc,
+        text: str,
+        size: int = 10,
+        bold: bool = False,
+        fg: str = "#CBD5E1",
+        bg: str | None = None,
+        **kw: object,
+    ) -> tk.Label:
+        return tk.Label(
+            parent,
+            text=text,
+            font=(self._FONT, size, "bold" if bold else "normal"),
+            fg=fg,
+            bg=bg or self._CARD,
+            **kw,  # type: ignore[arg-type]
+        )
+
+    def _card(self, parent: tk.Misc, bg: str | None = None, **kw: object) -> tk.Frame:
+        return tk.Frame(
+            parent,
+            bg=bg or self._CARD,
+            padx=16,
+            pady=12,
+            highlightbackground=self._BORDER,
+            highlightthickness=1,
+            **kw,  # type: ignore[arg-type]
+        )
+
+    def _entry(
+        self, parent: tk.Misc, var: tk.Variable, width: int | None = None, fg: str = "#F8FAFC", bold: bool = False
+    ) -> tk.Entry:
+        opts: dict[str, object] = {}
+        if width is not None:
+            opts["width"] = width
+        return tk.Entry(
+            parent,
+            textvariable=var,
+            font=(self._FONT, 11, "bold" if bold else "normal"),
+            bg="#0F172A",
+            fg=fg,
+            disabledbackground="#1E293B",
+            disabledforeground="#64748B",
+            insertbackground="#F8FAFC",
+            relief="flat",
+            highlightbackground="#334155",
+            highlightcolor="#2563EB",
+            highlightthickness=1,
+            **opts,  # type: ignore[arg-type]
+        )
+
+    def _segment(
+        self, parent: tk.Misc, text: str, var: tk.Variable, value: object, command: Callable[[], None] | None = None
+    ) -> tk.Radiobutton:
+        """Opção de um controle segmentado (rádio em forma de botão)."""
+        return tk.Radiobutton(
+            parent,
+            text=text,
+            variable=var,
+            value=value,
+            indicatoron=False,
+            font=(self._FONT, 10),
+            fg="#F8FAFC",
+            bg="#1E293B",
+            selectcolor="#2563EB",
+            activebackground="#334155",
+            activeforeground="#FFFFFF",
+            disabledforeground="#64748B",
+            bd=0,
+            highlightthickness=0,
+            padx=14,
+            pady=6,
+            cursor="hand2",
+            command=command,
+        )
+
+    def _segment_group(self, parent: tk.Misc) -> tk.Frame:
+        return tk.Frame(parent, bg="#334155", padx=1, pady=1)
+
+    def _action_btn(self, parent: tk.Misc, text: str, active: str, command: Callable[[], None]) -> tk.Button:
+        return tk.Button(
+            parent,
+            text=text,
+            font=(self._FONT, 10, "bold"),
+            fg="#FFFFFF",
+            disabledforeground="#64748B",
+            bg="#1E293B",
+            activebackground=active,
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=12,
+            pady=5,
+            cursor="hand2",
+            state="disabled",
+            command=command,
+        )
 
     def _build_ui(self) -> None:
-        # 1) Cabeçalho com título, Reset e Botão ON/OFF animado
-        header = tk.Frame(self, bg="#0F172A", padx=18, pady=12)
+        self._build_header()
+
+        # Rodapé primeiro, para nunca ser empurrado para fora da janela
+        self._lbl_footer = tk.Label(
+            self,
+            text="Pronto. Em Configuração, escolha a pasta e o início do lote; depois ligue o monitoramento.",
+            font=(self._FONT, 9),
+            fg="#94A3B8",
+            bg=self._HEADER_BG,
+            anchor="w",
+            padx=16,
+            pady=6,
+        )
+        self._lbl_footer.pack(side="bottom", fill="x")
+
+        self._notebook = ttk.Notebook(self, style="Dark.TNotebook")
+        self._notebook.pack(fill="both", expand=True)
+        self._tab_monitor = tk.Frame(self._notebook, bg=self._BG)
+        self._tab_config = tk.Frame(self._notebook, bg=self._BG)
+        self._notebook.add(self._tab_monitor, text="Monitor")
+        self._notebook.add(self._tab_config, text="Configuração")
+
+        self._build_monitor_tab(self._tab_monitor)
+        self._build_config_tab(self._tab_config)
+
+    def _build_header(self) -> None:
+        header = tk.Frame(self, bg=self._HEADER_BG, padx=18, pady=12)
         header.pack(fill="x")
 
-        title_box = tk.Frame(header, bg="#0F172A")
+        title_box = tk.Frame(header, bg=self._HEADER_BG)
         title_box.pack(side="left", fill="y")
-
         tk.Label(
             title_box,
-            text="Verificador e Contador de Amostras",
-            font=("Segoe UI", 16, "bold"),
+            text="Verificador e contador de amostras",
+            font=(self._FONT, 16, "bold"),
             fg="#F8FAFC",
-            bg="#0F172A",
+            bg=self._HEADER_BG,
         ).pack(anchor="w")
-
         tk.Label(
             title_box,
-            text="Controle automático de sequência, duplicidades, sensor (6-7 arquivos) e combine",
-            font=("Segoe UI", 9),
+            text="Sequência, arquivos por amostra, extras (combine) e Branco",
+            font=(self._FONT, 10),
             fg="#94A3B8",
-            bg="#0F172A",
+            bg=self._HEADER_BG,
         ).pack(anchor="w")
 
-        controls_box = tk.Frame(header, bg="#0F172A")
+        controls_box = tk.Frame(header, bg=self._HEADER_BG)
         controls_box.pack(side="right")
 
         self._btn_verify_now = tk.Button(
             controls_box,
-            text="Verificar Agora",
-            font=("Segoe UI", 9, "bold"),
+            text="Verificar agora",
+            font=(self._FONT, 10, "bold"),
             fg="#E2E8F0",
             bg="#1E293B",
             activebackground="#334155",
             activeforeground="#FFFFFF",
             bd=0,
-            padx=12,
+            padx=14,
             pady=9,
             cursor="hand2",
             command=self._verify_once_manual,
@@ -469,551 +671,137 @@ class SampleVerifierApp(tk.Tk):
         self._btn_reset = tk.Button(
             controls_box,
             text="Reset",
-            font=("Segoe UI", 9, "bold"),
+            font=(self._FONT, 10, "bold"),
             fg="#FEF2F2",
             bg="#991B1B",
             activebackground="#DC2626",
             activeforeground="#FFFFFF",
             bd=0,
-            padx=14,
+            padx=16,
             pady=9,
             cursor="hand2",
             command=self._handle_reset,
         )
         self._btn_reset.pack(side="left", padx=(0, 14))
 
-        self._toggle = AnimatedToggle(
-            controls_box,
-            initial_state=False,
-            on_toggle=self._handle_toggle,
-        )
+        self._toggle = AnimatedToggle(controls_box, initial_state=False, on_toggle=self._handle_toggle)
         self._toggle.pack(side="left")
 
-        # 2) Área de configuração
-        cfg_wrap = tk.Frame(self, bg="#0B1120", padx=16, pady=10)
-        cfg_wrap.pack(fill="x")
+    # --- Aba Monitor ----------------------------------------------------------------------
+    def _build_monitor_tab(self, tab: tk.Frame) -> None:
+        wrap = tk.Frame(tab, bg=self._BG, padx=16, pady=12)
+        wrap.pack(fill="both", expand=True)
 
-        # Pasta monitorada
-        folder_card = tk.Frame(cfg_wrap, bg="#111827", padx=14, pady=10, highlightbackground="#1E293B", highlightthickness=1)
-        folder_card.pack(fill="x", pady=(0, 8))
+        cards_row = tk.Frame(wrap, bg=self._BG)
+        cards_row.pack(fill="x")
+        for col in range(5):
+            cards_row.columnconfigure(col, weight=1, uniform="stat")
+        self._card_prev_val = self._create_stat_card(cards_row, 0, "Anterior", "-", "#E2E8F0")
+        self._card_curr_val = self._create_stat_card(cards_row, 1, "Atual", "-", "#4ADE80")
+        self._card_files_val = self._create_stat_card(cards_row, 2, "Arquivos na pasta", "0", "#38BDF8")
+        self._card_total_val = self._create_stat_card(cards_row, 3, "Total de amostras", "0", "#E2E8F0")
+        self._card_alert_val = self._create_stat_card(cards_row, 4, "Alertas", "0", "#4ADE80")
 
-        tk.Label(
-            folder_card,
-            text="Pasta de contagem dos arquivos (Excel / CSV):",
-            font=("Segoe UI", 9, "bold"),
-            fg="#CBD5E1",
-            bg="#111827",
-        ).pack(anchor="w")
+        self._build_blank_strip(wrap)
 
-        folder_row = tk.Frame(folder_card, bg="#111827")
-        folder_row.pack(fill="x", pady=(5, 0))
+        bottom = tk.Frame(wrap, bg=self._BG)
+        bottom.pack(fill="both", expand=True)
+        bottom.columnconfigure(0, weight=2, uniform="bottom")
+        bottom.columnconfigure(1, weight=3, uniform="bottom")
+        bottom.rowconfigure(0, weight=1)
+        self._build_alerts_panel(bottom)
+        self._build_table_panel(bottom)
 
-        self._entry_folder = tk.Entry(
-            folder_row,
-            textvariable=self.var_folder,
-            font=("Segoe UI", 10),
-            bg="#0F172A",
-            fg="#F8FAFC",
-            insertbackground="#F8FAFC",
-            relief="flat",
-            highlightbackground="#334155",
-            highlightthickness=1,
+    def _build_blank_strip(self, parent: tk.Misc) -> None:
+        strip_bg = "#172554"
+        strip = tk.Frame(
+            parent, bg=strip_bg, padx=14, pady=8, highlightbackground="#93C5FD", highlightthickness=1
         )
-        self._entry_folder.pack(side="left", fill="x", expand=True, ipady=5)
-
-        tk.Button(
-            folder_row,
-            text="Procurar...",
-            font=("Segoe UI", 9, "bold"),
-            fg="#FFFFFF",
-            bg="#2563EB",
-            activebackground="#1D4ED8",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=14,
-            pady=6,
-            cursor="hand2",
-            command=self._browse_folder,
-        ).pack(side="left", padx=(8, 0))
-
-        # Grade de 2 colunas com largura uniforme para evitar deformação ao digitar
-        grid_frame = tk.Frame(cfg_wrap, bg="#0B1120")
-        grid_frame.pack(fill="x")
-        grid_frame.columnconfigure(0, weight=1, uniform="cfg_half")
-        grid_frame.columnconfigure(1, weight=1, uniform="cfg_half")
-
-        # Card Esquerdo: Faixa do Lote & Modo
-        lot_card = tk.Frame(grid_frame, bg="#111827", padx=14, pady=10, highlightbackground="#1E293B", highlightthickness=1)
-        lot_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        lot_card.columnconfigure(1, weight=1)
-        lot_card.columnconfigure(3, weight=1)
-
-        tk.Label(
-            lot_card,
-            text="Modo de Verificação e Identificação",
-            font=("Segoe UI", 10, "bold"),
-            fg="#F8FAFC",
-            bg="#111827",
-        ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
-
-        tk.Label(lot_card, text="Modo:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=1, column=0, sticky="w"
-        )
-        mode_box = tk.Frame(lot_card, bg="#111827")
-        mode_box.grid(row=1, column=1, columnspan=3, sticky="w")
-        tk.Radiobutton(
-            mode_box,
-            text="Sequencial (ordem e falhas)",
-            variable=self.var_verif_mode,
-            value="sequential",
-            bg="#111827",
-            fg="#E2E8F0",
-            selectcolor="#0F172A",
-            activebackground="#111827",
-            activeforeground="#FFFFFF",
-            font=("Segoe UI", 9),
-            command=self._update_verification_mode_state,
-        ).pack(side="left", padx=(0, 12))
-        tk.Radiobutton(
-            mode_box,
-            text="Automático (Aleatório / sem ordem)",
-            variable=self.var_verif_mode,
-            value="automatic",
-            bg="#111827",
-            fg="#4ADE80",
-            selectcolor="#0F172A",
-            activebackground="#111827",
-            activeforeground="#FFFFFF",
-            font=("Segoe UI", 9, "bold"),
-            command=self._update_verification_mode_state,
-        ).pack(side="left")
-
-        tk.Label(lot_card, text="Amostra inicial:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=2, column=0, sticky="w", pady=(8, 0)
-        )
-        self._entry_start = tk.Entry(
-            lot_card,
-            textvariable=self.var_start,
-            width=12,
-            font=("Segoe UI", 10, "bold"),
-            bg="#0F172A",
-            fg="#4ADE80",
-            disabledbackground="#1E293B",
-            disabledforeground="#64748B",
-            insertbackground="#F8FAFC",
-            relief="flat",
-            highlightbackground="#334155",
-            highlightthickness=1,
-        )
-        self._entry_start.grid(row=2, column=1, sticky="ew", padx=(6, 10), pady=(8, 0), ipady=3)
-
-        tk.Label(lot_card, text="Amostra final (opc.):", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=2, column=2, sticky="w", pady=(8, 0)
-        )
-        self._entry_end = tk.Entry(
-            lot_card,
-            textvariable=self.var_end,
-            width=12,
-            font=("Segoe UI", 10),
-            bg="#0F172A",
-            fg="#F8FAFC",
-            disabledbackground="#1E293B",
-            disabledforeground="#64748B",
-            insertbackground="#F8FAFC",
-            relief="flat",
-            highlightbackground="#334155",
-            highlightthickness=1,
-        )
-        self._entry_end.grid(row=2, column=3, sticky="ew", padx=(6, 0), pady=(8, 0), ipady=3)
-
-        # Prefixo opcional e Direção
-        tk.Label(lot_card, text="Prefixo / texto:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=3, column=0, sticky="w", pady=(8, 0)
-        )
-        tk.Entry(
-            lot_card,
-            textvariable=self.var_prefix,
-            width=12,
-            font=("Segoe UI", 9),
-            bg="#0F172A",
-            fg="#F8FAFC",
-            insertbackground="#F8FAFC",
-            relief="flat",
-            highlightbackground="#334155",
-            highlightthickness=1,
-        ).grid(row=3, column=1, sticky="ew", padx=(6, 10), pady=(8, 0), ipady=3)
-
-        dir_box = tk.Frame(lot_card, bg="#111827")
-        dir_box.grid(row=3, column=2, columnspan=2, sticky="w", pady=(8, 0))
-        self._radio_step_up = tk.Radiobutton(
-            dir_box,
-            text="Crescente (+1)",
-            variable=self.var_step,
-            value=1,
-            bg="#111827",
-            fg="#E2E8F0",
-            selectcolor="#0F172A",
-            activebackground="#111827",
-            activeforeground="#FFFFFF",
-            font=("Segoe UI", 9),
-        )
-        self._radio_step_up.pack(side="left", padx=(0, 8))
-        self._radio_step_down = tk.Radiobutton(
-            dir_box,
-            text="Decrescente (-1)",
-            variable=self.var_step,
-            value=-1,
-            bg="#111827",
-            fg="#E2E8F0",
-            selectcolor="#0F172A",
-            activebackground="#111827",
-            activeforeground="#FFFFFF",
-            font=("Segoe UI", 9),
-        )
-        self._radio_step_down.pack(side="left")
-
-        tk.Label(lot_card, text="Leitura do nome:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=4, column=0, sticky="w", pady=(8, 0)
-        )
-        ext_box = tk.Frame(lot_card, bg="#111827")
-        ext_box.grid(row=4, column=1, columnspan=3, sticky="ew", pady=(8, 0))
-
-        self._combo_ext = ttk.Combobox(
-            ext_box,
-            state="readonly",
-            width=26,
-            values=[
-                "auto - Automático",
-                "first_block - 1º bloco do nome",
-            ],
-        )
-        mode_map = {
-            "auto": 0,
-            "first_block": 1,
-        }
-        self._combo_ext.current(mode_map.get(self.var_extraction_mode.get(), 0))
-        self._combo_ext.bind("<<ComboboxSelected>>", self._on_ext_combo_change)
-        self._combo_ext.pack(side="left")
-
-        # Configuração do Branco padrão (ícone bola branca + título Branco + campo abaixo)
-        blank_card = tk.Frame(
-            lot_card,
-            bg="#172554",
-            highlightbackground="#93C5FD",
-            highlightthickness=1,
-            padx=10,
-            pady=7,
-        )
-        blank_card.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(10, 0))
-
-        blank_left = tk.Frame(blank_card, bg="#172554")
-        blank_left.pack(side="left", fill="x", expand=True)
-
-        blank_title_row = tk.Frame(blank_left, bg="#172554")
-        blank_title_row.pack(anchor="w")
+        strip.pack(fill="x", pady=(10, 10))
+        self._blank_card_frame = strip
 
         self._panel_blank_ball = tk.Canvas(
-            blank_title_row,
-            width=20,
-            height=20,
-            bg="#172554",
-            highlightthickness=0,
-            bd=0,
+            strip, width=20, height=20, bg=strip_bg, highlightthickness=0, bd=0
         )
-        self._panel_blank_ball.pack(side="left", padx=(0, 6))
+        self._panel_blank_ball.pack(side="left", padx=(0, 8))
         self._panel_blank_ball.create_oval(2, 2, 18, 18, fill="#FFFFFF", outline="#CBD5E1", width=1.5)
 
-        tk.Label(
-            blank_title_row,
-            text="Branco (alerta a cada X amostras)",
-            font=("Segoe UI", 9, "bold"),
-            fg="#FFFFFF",
-            bg="#172554",
-        ).pack(side="left")
+        self._lbl_blank_strip_title = self._lbl(strip, "Branco", 11, True, "#FFFFFF", strip_bg)
+        self._lbl_blank_strip_title.pack(side="left")
 
-        blank_input_row = tk.Frame(blank_left, bg="#172554")
-        blank_input_row.pack(anchor="w", pady=(5, 0))
-
-        self._spin_blank_interval = tk.Spinbox(
-            blank_input_row,
-            from_=0,
-            to=500,
-            width=5,
-            textvariable=self.var_blank_interval,
-            font=("Segoe UI", 10, "bold"),
-            bg="#0F172A",
-            fg="#FFFFFF",
-            buttonbackground="#334155",
-            relief="flat",
-            highlightbackground="#93C5FD",
-            highlightthickness=1,
-            command=self._on_blank_interval_changed,
+        interval = max(0, int(self._settings.blank_interval_samples))
+        self._lbl_panel_blank_status = self._lbl(
+            strip,
+            "Desativado" if interval == 0 else f"Faltam {interval} · 0 de {interval}",
+            11,
+            True,
+            "#F8FAFC",
+            strip_bg,
         )
-        self._spin_blank_interval.pack(side="left")
-        self._spin_blank_interval.bind("<KeyRelease>", self._on_blank_interval_changed)
-        self._spin_blank_interval.bind("<FocusOut>", self._on_blank_interval_changed)
-
-        tk.Label(
-            blank_input_row,
-            text="amostras até o próximo branco (0 = desativado)",
-            font=("Segoe UI", 8),
-            fg="#DBEAFE",
-            bg="#172554",
-        ).pack(side="left", padx=(6, 0))
-
-        blank_right = tk.Frame(blank_card, bg="#172554")
-        blank_right.pack(side="right", padx=(8, 0))
-
-        self._lbl_panel_blank_status = tk.Label(
-            blank_right,
-            text=f"Faltam: {max(0, int(self._settings.blank_interval_samples))} (0/{max(0, int(self._settings.blank_interval_samples))})",
-            font=("Segoe UI", 8, "bold"),
-            fg="#F8FAFC",
-            bg="#172554",
-            anchor="e",
-        )
-        self._lbl_panel_blank_status.pack(anchor="e")
+        self._lbl_panel_blank_status.pack(side="left", padx=(14, 0))
 
         self._btn_panel_blank = tk.Button(
-            blank_right,
+            strip,
             text="Confirmar Branco",
-            font=("Segoe UI", 8, "bold"),
+            font=(self._FONT, 10, "bold"),
             fg="#0F172A",
             bg="#F8FAFC",
             activebackground="#E2E8F0",
             activeforeground="#0F172A",
+            disabledforeground="#64748B",
             bd=0,
-            padx=10,
-            pady=3,
+            padx=14,
+            pady=5,
             cursor="hand2",
             command=self._confirm_blank_reset,
         )
-        self._btn_panel_blank.pack(anchor="e", pady=(3, 0))
-        self._blank_card_frame = blank_card
+        self._btn_panel_blank.pack(side="right")
 
-        # Card Direito: Sensor (Inno/Texas), Combine e Opções
-        sensor_card = tk.Frame(grid_frame, bg="#111827", padx=14, pady=10, highlightbackground="#1E293B", highlightthickness=1)
-        sensor_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        sensor_card.columnconfigure(1, weight=1)
-
-        tk.Label(
-            sensor_card,
-            text="Regras do Sensor e Arquivos Extras",
-            font=("Segoe UI", 10, "bold"),
-            fg="#F8FAFC",
-            bg="#111827",
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
-
-        tk.Label(sensor_card, text="Modelo do sensor:", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=1, column=0, sticky="w"
-        )
-        files_row = tk.Frame(sensor_card, bg="#111827")
-        files_row.grid(row=1, column=1, sticky="ew", padx=(6, 0))
-
-        for val, text in (
-            ("inno", "Inno (7)"),
-            ("texas", "Texas (6)"),
-            ("both", "6 a 7"),
-            ("custom", "Outro"),
-        ):
-            tk.Radiobutton(
-                files_row,
-                text=text,
-                variable=self.var_files_mode,
-                value=val,
-                bg="#111827",
-                fg="#E2E8F0",
-                selectcolor="#0F172A",
-                activebackground="#111827",
-                activeforeground="#FFFFFF",
-                font=("Segoe UI", 9),
-                command=self._update_custom_bounds_state,
-            ).pack(side="left", padx=(0, 4))
-
-        self._custom_bounds_frame = tk.Frame(files_row, bg="#111827")
-        self._custom_bounds_frame.pack(side="left")
-        self._spin_min = tk.Spinbox(
-            self._custom_bounds_frame,
-            from_=1,
-            to=30,
-            width=3,
-            textvariable=self.var_custom_min,
-            bg="#0F172A",
-            fg="#F8FAFC",
-            buttonbackground="#1E293B",
-            relief="flat",
-        )
-        self._spin_min.pack(side="left")
-        tk.Label(self._custom_bounds_frame, text="a", fg="#94A3B8", bg="#111827").pack(side="left", padx=2)
-        self._spin_max = tk.Spinbox(
-            self._custom_bounds_frame,
-            from_=1,
-            to=30,
-            width=3,
-            textvariable=self.var_custom_max,
-            bg="#0F172A",
-            fg="#F8FAFC",
-            buttonbackground="#1E293B",
-            relief="flat",
-        )
-        self._spin_max.pack(side="left")
-
-        tk.Label(sensor_card, text="Alertar extras (vírgula):", font=("Segoe UI", 9), fg="#CBD5E1", bg="#111827").grid(
-            row=2, column=0, sticky="w", pady=(8, 0)
-        )
-        tk.Entry(
-            sensor_card,
-            textvariable=self.var_extra_kw,
-            width=24,
-            font=("Segoe UI", 9),
-            bg="#0F172A",
-            fg="#FCA5A5",
-            insertbackground="#F8FAFC",
-            relief="flat",
-            highlightbackground="#334155",
-            highlightthickness=1,
-        ).grid(row=2, column=1, sticky="ew", padx=(6, 0), pady=(8, 0), ipady=3)
-
-        opts_box = tk.Frame(sensor_card, bg="#111827")
-        opts_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
-
-        for var, label in (
-            (self.var_filter_start, "Ignorar amostras anteriores ao início do lote"),
-            (self.var_only_new, "Contar apenas arquivos novos após ligar / Reset"),
-            (self.var_warn_unrec, "Alertar arquivos não identificados na pasta"),
-            (self.var_sound, "Emitir som ao detectar erro"),
-        ):
-            tk.Checkbutton(
-                opts_box,
-                text=label,
-                variable=var,
-                bg="#111827",
-                fg="#CBD5E1",
-                selectcolor="#0F172A",
-                activebackground="#111827",
-                activeforeground="#FFFFFF",
-                font=("Segoe UI", 9),
-            ).pack(anchor="w")
-
-        # 3) Cartões de resumo em tempo real
-        cards_row = tk.Frame(self, bg="#0B1120", padx=16, pady=4)
-        cards_row.pack(fill="x")
-        for col in range(5):
-            cards_row.columnconfigure(col, weight=1)
-
-        self._card_prev_val = self._create_stat_card(cards_row, 0, "ANTERIOR", "-", "#E2E8F0")
-        self._card_curr_val = self._create_stat_card(cards_row, 1, "ATUAL", "-", "#4ADE80")
-        self._card_files_val = self._create_stat_card(cards_row, 2, "ARQUIVOS NA PASTA", "0", "#38BDF8")
-        self._card_total_val = self._create_stat_card(cards_row, 3, "TOTAL AMOSTRAS", "0", "#E2E8F0")
-        self._card_alert_val = self._create_stat_card(cards_row, 4, "ALERTAS", "0", "#4ADE80")
-
-        # 4) Painel inferior: Alertas + Tabela da sequência
-        bottom = tk.Frame(self, bg="#0B1120", padx=16, pady=8)
-        bottom.pack(fill="both", expand=True)
-        bottom.columnconfigure(0, weight=2)
-        bottom.columnconfigure(1, weight=3)
-        bottom.rowconfigure(0, weight=1)
-
-        # Lista de alertas
-        alerts_panel = tk.Frame(bottom, bg="#111827", padx=12, pady=10, highlightbackground="#1E293B", highlightthickness=1)
+    def _build_alerts_panel(self, bottom: tk.Misc) -> None:
+        alerts_panel = self._card(bottom)
         alerts_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
 
-        alerts_header = tk.Frame(alerts_panel, bg="#111827")
-        alerts_header.pack(fill="x", pady=(0, 6))
+        alerts_header = tk.Frame(alerts_panel, bg=self._CARD)
+        alerts_header.pack(fill="x", pady=(0, 8))
+        self._lbl(alerts_header, "Alertas e verificações", 11, True, "#F8FAFC").pack(side="left")
 
-        tk.Label(
-            alerts_header,
-            text="Alertas e Verificações",
-            font=("Segoe UI", 10, "bold"),
-            fg="#F8FAFC",
-            bg="#111827",
-        ).pack(side="left")
-
-        self._btn_panel_fix = tk.Button(
-            alerts_header,
-            text="Corrigir",
-            font=("Segoe UI", 8, "bold"),
-            fg="#FFFFFF",
-            disabledforeground="#64748B",
-            bg="#1E293B",
-            activebackground="#15803D",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=10,
-            pady=3,
-            cursor="hand2",
-            state="disabled",
-            command=self._correct_sequence_from_folder,
+        actions_row = tk.Frame(alerts_panel, bg=self._CARD)
+        actions_row.pack(fill="x", pady=(0, 8))
+        self._btn_panel_del_combine = self._action_btn(
+            actions_row, "Excluir combine", "#B45309", self._delete_combine_files
         )
-        self._btn_panel_fix.pack(side="right", padx=(4, 0))
-
-        self._btn_panel_repeat = tk.Button(
-            alerts_header,
-            text="Repetir",
-            font=("Segoe UI", 8, "bold"),
-            fg="#FFFFFF",
-            disabledforeground="#64748B",
-            bg="#1E293B",
-            activebackground="#B91C1C",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=10,
-            pady=3,
-            cursor="hand2",
-            state="disabled",
-            command=self._repeat_problem_sample,
-        )
-        self._btn_panel_repeat.pack(side="right", padx=(4, 0))
-
-        self._btn_panel_del_combine = tk.Button(
-            alerts_header,
-            text="Excluir Combine",
-            font=("Segoe UI", 8, "bold"),
-            fg="#FFFFFF",
-            disabledforeground="#64748B",
-            bg="#1E293B",
-            activebackground="#B45309",
-            activeforeground="#FFFFFF",
-            bd=0,
-            padx=8,
-            pady=3,
-            cursor="hand2",
-            state="disabled",
-            command=self._delete_combine_files,
-        )
-        self._btn_panel_del_combine.pack(side="right")
+        self._btn_panel_del_combine.pack(side="left")
+        self._btn_panel_repeat = self._action_btn(actions_row, "Repetir", "#B91C1C", self._repeat_problem_sample)
+        self._btn_panel_repeat.pack(side="left", padx=(6, 0))
+        self._btn_panel_fix = self._action_btn(actions_row, "Corrigir", "#15803D", self._correct_sequence_from_folder)
+        self._btn_panel_fix.pack(side="left", padx=(6, 0))
 
         self._alerts_text = tk.Text(
             alerts_panel,
             bg="#0F172A",
             fg="#E2E8F0",
-            font=("Segoe UI", 9),
+            font=(self._FONT, 10),
             relief="flat",
             wrap="word",
             state="disabled",
-            padx=8,
-            pady=8,
+            padx=10,
+            pady=10,
+            highlightthickness=0,
         )
         self._alerts_text.pack(fill="both", expand=True)
-        self._alerts_text.tag_configure("ok", foreground="#4ADE80", font=("Segoe UI", 9, "bold"))
-        self._alerts_text.tag_configure("warn", foreground="#FBBF24", font=("Segoe UI", 9, "bold"))
-        self._alerts_text.tag_configure("muted", foreground="#94A3B8", font=("Segoe UI", 8))
-        self._alerts_text.tag_configure("err_title", foreground="#FCA5A5", font=("Segoe UI", 9, "bold"))
-        self._alerts_text.tag_configure("err_body", foreground="#FEE2E2", font=("Segoe UI", 9))
+        self._alerts_text.tag_configure("ok", foreground="#4ADE80", font=(self._FONT, 10, "bold"))
+        self._alerts_text.tag_configure("warn", foreground="#FBBF24", font=(self._FONT, 10, "bold"))
+        self._alerts_text.tag_configure("muted", foreground="#94A3B8", font=(self._FONT, 9))
+        self._alerts_text.tag_configure("err_title", foreground="#FCA5A5", font=(self._FONT, 10, "bold"))
+        self._alerts_text.tag_configure("err_body", foreground="#FEE2E2", font=(self._FONT, 10))
 
-        # Tabela de amostras
-        table_panel = tk.Frame(bottom, bg="#111827", padx=12, pady=10, highlightbackground="#1E293B", highlightthickness=1)
+    def _build_table_panel(self, bottom: tk.Misc) -> None:
+        table_panel = self._card(bottom)
         table_panel.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
-        tk.Label(
-            table_panel,
-            text="Sequência Detectada na Pasta",
-            font=("Segoe UI", 10, "bold"),
-            fg="#F8FAFC",
-            bg="#111827",
-        ).pack(anchor="w", pady=(0, 6))
+        self._lbl(table_panel, "Sequência detectada na pasta", 11, True, "#F8FAFC").pack(anchor="w", pady=(0, 8))
 
-        tree_wrap = tk.Frame(table_panel, bg="#111827")
+        tree_wrap = tk.Frame(table_panel, bg=self._CARD)
         tree_wrap.pack(fill="both", expand=True)
 
         self._tree = ttk.Treeview(
@@ -1040,19 +828,202 @@ class SampleVerifierApp(tk.Tk):
         self._tree.tag_configure("in_progress", foreground="#38BDF8")
         self._tree.tag_configure("error", foreground="#FCA5A5", background="#450A0A")
 
-        # Barra de rodapé
-        self._lbl_footer = tk.Label(
-            self,
-            text="Pronto. Selecione a pasta, defina o início do lote e ligue o botão ON/OFF.",
-            font=("Segoe UI", 8),
-            fg="#94A3B8",
-            bg="#0F172A",
-            anchor="w",
-            padx=16,
-            pady=5,
-        )
-        self._lbl_footer.pack(fill="x")
+    # --- Aba Configuração -----------------------------------------------------------------
+    def _build_config_tab(self, tab: tk.Frame) -> None:
+        wrap = tk.Frame(tab, bg=self._BG, padx=16, pady=12)
+        wrap.pack(fill="both", expand=True)
 
+        # Pasta monitorada
+        folder_card = self._card(wrap)
+        folder_card.pack(fill="x", pady=(0, 10))
+        self._lbl(folder_card, "Pasta com os arquivos (Excel / CSV)", 11, True, "#F8FAFC").pack(anchor="w")
+        folder_row = tk.Frame(folder_card, bg=self._CARD)
+        folder_row.pack(fill="x", pady=(8, 0))
+        self._entry_folder = self._entry(folder_row, self.var_folder)
+        self._entry_folder.pack(side="left", fill="x", expand=True, ipady=6)
+        tk.Button(
+            folder_row,
+            text="Procurar…",
+            font=(self._FONT, 10, "bold"),
+            fg="#FFFFFF",
+            bg="#2563EB",
+            activebackground="#1D4ED8",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=16,
+            pady=7,
+            cursor="hand2",
+            command=self._browse_folder,
+        ).pack(side="left", padx=(8, 0))
+
+        grid_frame = tk.Frame(wrap, bg=self._BG)
+        grid_frame.pack(fill="x")
+        grid_frame.columnconfigure(0, weight=1, uniform="cfg_half")
+        grid_frame.columnconfigure(1, weight=1, uniform="cfg_half")
+
+        self._build_lot_card(grid_frame)
+        self._build_sensor_card(grid_frame)
+        self._build_blank_config_card(wrap)
+
+    def _build_lot_card(self, grid_frame: tk.Misc) -> None:
+        lot_card = self._card(grid_frame)
+        lot_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        lot_card.columnconfigure(1, weight=1)
+
+        self._lbl(lot_card, "Verificação e identificação", 11, True, "#F8FAFC").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10)
+        )
+
+        def row(index: int, label: str) -> tk.Frame:
+            self._lbl(lot_card, label).grid(row=index, column=0, sticky="w", pady=(0, 8), padx=(0, 12))
+            box = tk.Frame(lot_card, bg=self._CARD)
+            box.grid(row=index, column=1, sticky="w", pady=(0, 8))
+            return box
+
+        mode_box = row(1, "Modo")
+        mode_group = self._segment_group(mode_box)
+        mode_group.pack(anchor="w")
+        for text, value in (("Sequencial", "sequential"), ("Automático", "automatic")):
+            self._segment(mode_group, text, self.var_verif_mode, value, self._update_verification_mode_state).pack(
+                side="left", padx=(0, 1)
+            )
+        self._lbl(
+            mode_box,
+            "Sequencial confere ordem e falhas. Automático aceita qualquer ordem e só conta os arquivos.",
+            9,
+            fg="#94A3B8",
+            wraplength=330,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
+        range_box = row(2, "Amostras")
+        self._entry_start = self._entry(range_box, self.var_start, 10, "#4ADE80", True)
+        self._entry_start.pack(side="left", ipady=4)
+        self._lbl(range_box, "até", 10, fg="#94A3B8").pack(side="left", padx=8)
+        self._entry_end = self._entry(range_box, self.var_end, 10)
+        self._entry_end.pack(side="left", ipady=4)
+        self._lbl(range_box, "(final opcional)", 9, fg="#94A3B8").pack(side="left", padx=(8, 0))
+
+        prefix_box = row(3, "Prefixo / texto")
+        self._entry(prefix_box, self.var_prefix, 16).pack(side="left", ipady=4)
+
+        dir_box = row(4, "Direção")
+        dir_group = self._segment_group(dir_box)
+        dir_group.pack(anchor="w")
+        self._radio_step_up = self._segment(dir_group, "Crescente +1", self.var_step, 1)
+        self._radio_step_up.pack(side="left", padx=(0, 1))
+        self._radio_step_down = self._segment(dir_group, "Decrescente −1", self.var_step, -1)
+        self._radio_step_down.pack(side="left")
+
+        name_box = row(5, "Leitura do nome")
+        self._combo_ext = ttk.Combobox(
+            name_box,
+            state="readonly",
+            width=26,
+            style="Dark.TCombobox",
+            font=(self._FONT, 10),
+            values=[label for _mode, label in self._EXTRACTION_CHOICES],
+        )
+        modes = [mode for mode, _label in self._EXTRACTION_CHOICES]
+        current = self.var_extraction_mode.get()
+        self._combo_ext.current(modes.index(current) if current in modes else 0)
+        self._combo_ext.bind("<<ComboboxSelected>>", self._on_ext_combo_change)
+        self._combo_ext.pack(anchor="w")
+
+    def _build_sensor_card(self, grid_frame: tk.Misc) -> None:
+        sensor_card = self._card(grid_frame)
+        sensor_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        sensor_card.columnconfigure(1, weight=1)
+
+        self._lbl(sensor_card, "Regras do sensor e arquivos extras", 11, True, "#F8FAFC").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10)
+        )
+
+        self._lbl(sensor_card, "Modelo do sensor").grid(row=1, column=0, sticky="w")
+        files_row = tk.Frame(sensor_card, bg=self._CARD)
+        files_row.grid(row=1, column=1, sticky="w", padx=(8, 0))
+        files_group = self._segment_group(files_row)
+        files_group.pack(anchor="w")
+        for val, text in (("inno", "Inno (7)"), ("texas", "Texas (6)"), ("both", "6 a 7"), ("custom", "Outro")):
+            self._segment(files_group, text, self.var_files_mode, val, self._update_custom_bounds_state).pack(
+                side="left", padx=(0, 1)
+            )
+
+        self._custom_bounds_frame = tk.Frame(files_row, bg=self._CARD)
+        self._custom_bounds_frame.pack(anchor="w", pady=(8, 0))
+        self._lbl(self._custom_bounds_frame, "Arquivos por amostra: de", 9, fg="#94A3B8").pack(side="left", padx=(0, 6))
+        self._spin_min = self._spin(self._custom_bounds_frame, self.var_custom_min, 1, 30, 4)
+        self._spin_min.pack(side="left")
+        self._lbl(self._custom_bounds_frame, "a", 9, fg="#94A3B8").pack(side="left", padx=4)
+        self._spin_max = self._spin(self._custom_bounds_frame, self.var_custom_max, 1, 30, 4)
+        self._spin_max.pack(side="left")
+
+        self._lbl(sensor_card, "Alertar extras (vírgula)").grid(row=2, column=0, sticky="w", pady=(12, 0))
+        self._entry(sensor_card, self.var_extra_kw, 24, "#FCA5A5").grid(
+            row=2, column=1, sticky="ew", padx=(8, 0), pady=(12, 0), ipady=4
+        )
+
+        opts_box = tk.Frame(sensor_card, bg=self._CARD)
+        opts_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        for var, label in (
+            (self.var_filter_start, "Ignorar amostras anteriores ao início do lote"),
+            (self.var_only_new, "Contar apenas arquivos novos após ligar ou Reset"),
+            (self.var_warn_unrec, "Alertar arquivos não identificados na pasta"),
+            (self.var_sound, "Emitir som ao detectar erro"),
+        ):
+            tk.Checkbutton(
+                opts_box,
+                text=label,
+                variable=var,
+                bg=self._CARD,
+                fg="#E2E8F0",
+                selectcolor="#0F172A",
+                activebackground=self._CARD,
+                activeforeground="#FFFFFF",
+                font=(self._FONT, 10),
+                cursor="hand2",
+            ).pack(anchor="w", pady=1)
+
+    def _spin(self, parent: tk.Misc, var: tk.Variable, low: int, high: int, width: int, **kw: object) -> tk.Spinbox:
+        return tk.Spinbox(
+            parent,
+            from_=low,
+            to=high,
+            width=width,
+            textvariable=var,
+            font=(self._FONT, 11, "bold"),
+            bg="#0F172A",
+            fg="#F8FAFC",
+            disabledbackground="#1E293B",
+            disabledforeground="#64748B",
+            buttonbackground="#334155",
+            insertbackground="#F8FAFC",
+            relief="flat",
+            highlightbackground="#334155",
+            highlightcolor="#2563EB",
+            highlightthickness=1,
+            **kw,  # type: ignore[arg-type]
+        )
+
+    def _build_blank_config_card(self, wrap: tk.Misc) -> None:
+        card = self._card(wrap)
+        card.pack(fill="x", pady=(10, 0))
+
+        row = tk.Frame(card, bg=self._CARD)
+        row.pack(anchor="w")
+        ball = tk.Canvas(row, width=20, height=20, bg=self._CARD, highlightthickness=0, bd=0)
+        ball.pack(side="left", padx=(0, 8))
+        ball.create_oval(2, 2, 18, 18, fill="#FFFFFF", outline="#CBD5E1", width=1.5)
+        self._lbl(row, "Branco", 11, True, "#F8FAFC").pack(side="left", padx=(0, 16))
+        self._spin_blank_interval = self._spin(
+            row, self.var_blank_interval, 0, 500, 5, command=self._on_blank_interval_changed
+        )
+        self._spin_blank_interval.pack(side="left", ipady=3)
+        self._spin_blank_interval.bind("<KeyRelease>", self._on_blank_interval_changed)
+        self._spin_blank_interval.bind("<FocusOut>", self._on_blank_interval_changed)
+        self._lbl(row, "amostras entre cada Branco (0 desativa o alerta)", 10, fg="#CBD5E1").pack(
+            side="left", padx=(10, 0)
+        )
     def _create_stat_card(
         self,
         parent: tk.Misc,
@@ -1065,8 +1036,8 @@ class SampleVerifierApp(tk.Tk):
         card = tk.Frame(parent, bg="#111827", padx=12, pady=8, highlightbackground="#1E293B", highlightthickness=1)
         card.grid(row=0, column=col, sticky="ew", padx=padx)
 
-        tk.Label(card, text=title, font=("Segoe UI", 8, "bold"), fg="#94A3B8", bg="#111827", anchor="w").pack(fill="x")
-        lbl = tk.Label(card, text=initial, font=("Segoe UI", 17, "bold"), fg=value_color, bg="#111827", anchor="w")
+        tk.Label(card, text=title, font=("Segoe UI", 9, "bold"), fg="#94A3B8", bg="#111827", anchor="w").pack(fill="x")
+        lbl = tk.Label(card, text=initial, font=("Segoe UI", 20, "bold"), fg=value_color, bg="#111827", anchor="w")
         lbl.pack(fill="x")
         return lbl
 
@@ -1074,9 +1045,9 @@ class SampleVerifierApp(tk.Tk):
         return self.var_folder.get().strip().strip('"').strip("'")
 
     def _on_ext_combo_change(self, _event: tk.Event) -> None:
-        raw = self._combo_ext.get()
-        mode = raw.split(" - ", 1)[0].strip()
-        self.var_extraction_mode.set(mode)
+        index = self._combo_ext.current()
+        if 0 <= index < len(self._EXTRACTION_CHOICES):
+            self.var_extraction_mode.set(self._EXTRACTION_CHOICES[index][0])
 
     def _update_custom_bounds_state(self) -> None:
         is_custom = self.var_files_mode.get() == "custom"
@@ -1179,13 +1150,13 @@ class SampleVerifierApp(tk.Tk):
             return
         if remaining <= 0:
             self._lbl_panel_blank_status.configure(
-                text=f"FAZER BRANCO! ({since_blank}/{interval})",
+                text=f"Fazer o Branco · {since_blank} de {interval}",
                 fg="#FBBF24",
             )
             self._btn_panel_blank.configure(state="normal", bg="#FDE047", fg="#78350F")
         else:
             self._lbl_panel_blank_status.configure(
-                text=f"Faltam: {remaining} ({since_blank}/{interval})",
+                text=f"Faltam {remaining} · {since_blank} de {interval}",
                 fg="#CBD5E1",
             )
             self._btn_panel_blank.configure(state="normal", bg="#F8FAFC", fg="#0F172A")
@@ -1248,6 +1219,8 @@ class SampleVerifierApp(tk.Tk):
             folder_path = Path(folder_str)
             if not folder_str or not folder_path.exists() or not folder_path.is_dir():
                 self._toggle.set_state(False, notify=False)
+                self._notebook.select(self._tab_config)
+                self._entry_folder.focus_set()
                 self._set_footer("Selecione uma pasta válida antes de ligar o monitoramento.", is_error=True)
                 return
 
@@ -1255,6 +1228,7 @@ class SampleVerifierApp(tk.Tk):
                 self._build_analysis_config()
             except ValueError as exc:
                 self._toggle.set_state(False, notify=False)
+                self._notebook.select(self._tab_config)
                 self._set_footer(str(exc), is_error=True)
                 return
 
@@ -1270,9 +1244,10 @@ class SampleVerifierApp(tk.Tk):
             self._just_corrected = False
             self._last_alert_signature = ()
             self._ensure_floating_widget()
+            self._notebook.select(self._tab_monitor)
             self._restart_watcher()
             self._run_analysis_and_update()
-            self._set_footer(f"Monitoramento automático ATIVO em: {folder_path}", is_error=False)
+            self._set_footer(f"Monitoramento automático ativo em: {folder_path}", is_error=False)
         else:
             self._stop_watcher()
             self._close_floating_widget()
@@ -1611,7 +1586,7 @@ class SampleVerifierApp(tk.Tk):
         self._btn_panel_del_combine.configure(
             state="normal" if total_extra_count > 0 else "disabled",
             bg="#D97706" if total_extra_count > 0 else "#1E293B",
-            text=f"Excluir Combine ({total_extra_count})" if total_extra_count > 0 else "Excluir Combine",
+            text=f"Excluir combine ({total_extra_count})" if total_extra_count > 0 else "Excluir combine",
         )
 
         # Renderiza alertas no Painel principal (sempre visíveis enquanto houver erro real na pasta)
@@ -1795,7 +1770,7 @@ class SampleVerifierApp(tk.Tk):
         self._card_alert_val.configure(text="0", fg="#4ADE80")
         self._btn_panel_fix.configure(state="disabled", bg="#1E293B")
         self._btn_panel_repeat.configure(state="disabled", bg="#1E293B")
-        self._btn_panel_del_combine.configure(state="disabled", bg="#1E293B", text="Excluir Combine")
+        self._btn_panel_del_combine.configure(state="disabled", bg="#1E293B", text="Excluir combine")
 
         self._alerts_text.configure(state="normal")
         self._alerts_text.delete("1.0", "end")
