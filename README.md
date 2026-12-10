@@ -29,3 +29,8 @@ Aplicativo Desktop Windows para acompanhar em tempo real a sequência de amostra
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Gerar o executável
+
+Dê dois cliques em `Gerar_Executavel.bat` (ou rode-o no terminal). Ele usa o PyInstaller
+(`pip install pyinstaller`), gera `dist\Verificador de Amostras.exe` e copia o arquivo para a raiz do projeto.
