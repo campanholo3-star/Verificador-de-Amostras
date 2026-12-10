@@ -24,6 +24,7 @@ from .config import (
     compute_blank_progress,
     get_resource_path,
     load_settings,
+    resolve_blank_baseline,
     save_settings,
 )
 from .sequence import ExtractionMode, parse_sequence_spec
@@ -719,7 +720,11 @@ class SampleVerifierApp(tk.Tk):
         self._dirty_event = threading.Event()
         self._poll_after_id: str | None = None
         self._last_pending_refresh_mono: float = 0.0
-        self._blank_baseline_completed: int = 0
+        self._blank_baseline_completed: int = resolve_blank_baseline(
+            self._settings.blank_baseline_completed,
+            self._settings.blank_baseline_folder,
+            self._settings.folder_path,
+        )
 
         self._init_vars()
         self._configure_styles()
@@ -1476,6 +1481,8 @@ class SampleVerifierApp(tk.Tk):
         self._settings.warn_unrecognized = bool(self.var_warn_unrec.get())
         self._settings.sound_alert = bool(self.var_sound.get())
         self._settings.blank_interval_samples = self._read_blank_interval()
+        self._settings.blank_baseline_completed = self._blank_baseline_completed
+        self._settings.blank_baseline_folder = self._clean_folder_str()
         return self._settings
 
     def _read_blank_interval(self) -> int:
@@ -1630,6 +1637,7 @@ class SampleVerifierApp(tk.Tk):
         self._last_alert_signature = ()
         self._last_result = None
         self._blank_baseline_completed = 0
+        self._save_current_settings()
 
         if self._toggle.is_on:
             self._run_analysis_and_update()

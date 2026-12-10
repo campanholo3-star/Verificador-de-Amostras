@@ -52,6 +52,8 @@ class AppSettings:
     warn_unrecognized: bool = True
     sound_alert: bool = True
     blank_interval_samples: int = 15
+    blank_baseline_completed: int = 0
+    blank_baseline_folder: str = ""
     floating_x: int | None = None
     floating_y: int | None = None
 
@@ -85,6 +87,19 @@ def compute_blank_progress(
     since_blank = max(0, completed_samples - effective_baseline)
     remaining = max(0, interval - since_blank)
     return (since_blank, remaining, effective_baseline)
+
+
+def _normalize_folder(folder: str) -> str:
+    return os.path.normcase(os.path.normpath(folder.strip()))
+
+
+def resolve_blank_baseline(saved_baseline: int, saved_folder: str, current_folder: str) -> int:
+    """Devolve a base do Branco salva só se ela pertence à mesma pasta; caso contrário, 0."""
+    if saved_baseline < 0 or not saved_folder.strip() or not current_folder.strip():
+        return 0
+    if _normalize_folder(saved_folder) != _normalize_folder(current_folder):
+        return 0
+    return saved_baseline
 
 
 def load_settings(path: Path = DEFAULT_CONFIG_PATH) -> AppSettings:
