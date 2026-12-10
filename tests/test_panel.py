@@ -115,12 +115,23 @@ class PanelTabsTests(unittest.TestCase):
         finally:
             self.app._toggle.set_state(False, notify=True)
 
-    def test_invalid_folder_sends_user_to_config_tab(self) -> None:
+    def test_folder_picker_is_also_on_monitor_tab(self) -> None:
+        self.assertTrue(_inside(self.app._entry_folder_monitor, self.app._tab_monitor))
+        self.assertEqual(str(self.app._entry_folder_monitor.cget("textvariable")), str(self.app.var_folder))
+
+    def test_invalid_folder_keeps_tab_and_does_not_turn_on(self) -> None:
         self.app.var_folder.set(str(self.folder / "nao_existe"))
         self.app._notebook.select(self.app._tab_monitor)
         self.app._toggle.set_state(True, notify=True)
-        self.assertEqual(self.app._notebook.select(), str(self.app._tab_config))
+        self.assertEqual(self.app._notebook.select(), str(self.app._tab_monitor))
         self.assertFalse(self.app._toggle.is_on)
+
+    def test_unused_prefix_and_extras_fields_are_gone(self) -> None:
+        texts = [w.cget("text") for w in _all_widgets(self.app) if isinstance(w, tk.Label)]
+        self.assertNotIn("Prefixo / texto", texts)
+        self.assertFalse(any("Alertar extras" in t for t in texts))
+        self.assertEqual(self.app.var_prefix.get(), "")
+        self.assertEqual(self.app.var_extra_kw.get(), "combine")
 
     def test_panel_blank_status_is_sentence_case(self) -> None:
         self.app._update_panel_blank_card(5, 2, 3)
@@ -128,6 +139,14 @@ class PanelTabsTests(unittest.TestCase):
         self.app._update_panel_blank_card(5, 5, 0)
         self.assertEqual(self.app._lbl_panel_blank_status.cget("text"), "Fazer o Branco · 5 de 5")
 
+    def test_sensor_models_are_only_inno_texas_and_other(self) -> None:
+        texts = [w.cget("text") for w in _all_widgets(self.app._tab_config) if isinstance(w, tk.Radiobutton)]
+        self.assertIn("Inno (7)", texts)
+        self.assertIn("Texas (6)", texts)
+        self.assertNotIn("6 a 7", texts)
+
+    def test_saved_both_mode_falls_back_to_inno(self) -> None:
+        self.assertIn(self.app.var_files_mode.get(), ("inno", "texas", "custom"))
 
 if __name__ == "__main__":
     unittest.main()

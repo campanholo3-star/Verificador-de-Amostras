@@ -61,5 +61,22 @@ class FloatingStatusTextTests(unittest.TestCase):
         self.assertEqual(self._status(), "Em sequência · 2 concluídas")
 
 
+    def test_history_and_total_labels(self) -> None:
+        self._make(*[f"{n}_{i}.csv" for n in (1000, 1001) for i in range(3)], "1002_0.csv", "1002_1.csv")
+        self.app._run_analysis_and_update()
+        fl = self.app._floating
+        self.assertEqual(fl._lbl_prev.cget("text"), "1001")
+        fl._toggle_history()
+        self.assertEqual(fl._hist_list.get(0, "end"), ("1001", "1000"))
+        fl._toggle_history()
+        self.assertEqual(fl._lbl_meta.cget("text"), "Total de amostras: 2")
+        self.assertEqual(fl._lbl_files.cget("text"), "8")
+    def test_incomplete_sample_offers_repeat_and_ignore(self) -> None:
+        self._make("1000_0.csv", "1000_1.csv", "1000_2.csv", "1001_0.csv", "1002_0.csv", "1002_1.csv", "1002_2.csv")
+        self.app._run_analysis_and_update()
+        self.app.update()
+        self.assertTrue(self.app._floating._btn_repeat.winfo_ismapped())
+        self.assertTrue(self.app._floating._btn_fix.winfo_ismapped())
+
 if __name__ == "__main__":
     unittest.main()

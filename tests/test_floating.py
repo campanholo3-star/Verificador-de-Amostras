@@ -121,5 +121,125 @@ class FloatingLayoutTests(unittest.TestCase):
         self.assertTrue(self.widget._btn_blank_ok.winfo_ismapped())
 
 
+    def test_previous_number_sits_below_its_caption(self) -> None:
+        self._update(previous_sample="1001")
+        self.widget.update_idletasks()
+        self.assertEqual(self.widget._lbl_prev_caption.cget("text"), "Anterior")
+        self.assertEqual(self.widget._lbl_prev.cget("text"), "1001")
+        self.assertGreater(self.widget._lbl_prev_caption.winfo_rooty(), self.widget._lbl_curr_val.winfo_rooty())
+        self.assertGreater(self.widget._lbl_prev.winfo_rooty(), self.widget._lbl_prev_caption.winfo_rooty())
+
+    def test_history_button_disabled_without_history(self) -> None:
+        self._update(previous_sample="-", history=())
+        self.assertEqual(str(self.widget._btn_hist.cget("state")), "disabled")
+        self._update(history=("1001", "1000"))
+        self.assertEqual(str(self.widget._btn_hist.cget("state")), "normal")
+
+    def test_history_list_is_most_recent_first_and_toggles(self) -> None:
+        hist = ("1004", "1003", "1002")
+        self._update(history=hist)
+        self.widget._toggle_history()
+        self.assertIsNotNone(self.widget._hist_popup)
+        self.assertEqual(self.widget._hist_list.get(0, "end"), hist)
+        self.widget._toggle_history()
+        self.assertIsNone(self.widget._hist_popup)
+
+    def test_history_shows_ten_rows_and_scrolls_when_more(self) -> None:
+        self._update(history=tuple(f"{n:04d}" for n in range(1015, 1000, -1)))
+        self.widget._toggle_history()
+        self.widget.update_idletasks()
+        self.assertEqual(int(self.widget._hist_list.cget("height")), 10)
+        self.assertEqual(self.widget._hist_list.size(), 15)
+        self.assertEqual(self.widget._hist_scroll.winfo_manager(), "pack")
+
+    def test_history_with_few_items_shows_all_without_scroll(self) -> None:
+        self._update(history=("1002", "1001", "1000"))
+        self.widget._toggle_history()
+        self.widget.update_idletasks()
+        self.assertEqual(int(self.widget._hist_list.cget("height")), 3)
+        self.assertEqual(self.widget._hist_scroll.winfo_manager(), "")
+
+    def test_open_history_refreshes_on_update(self) -> None:
+        self._update(history=("1001", "1000"))
+        self.widget._toggle_history()
+        self._update(history=("1002", "1001", "1000"))
+        self.assertEqual(self.widget._hist_list.get(0, "end"), ("1002", "1001", "1000"))
+
+    def test_history_popup_closes_when_widget_is_destroyed(self) -> None:
+        self._update(history=("1001",))
+        self.widget._toggle_history()
+        popup = self.widget._hist_popup
+        self.widget.destroy()
+        self.assertFalse(popup.winfo_exists())
+        self.widget = FloatingMonitorWidget(self.root, lambda: None, lambda x, y: None)
+
+    def test_total_samples_text(self) -> None:
+        self._update(completed_count=7)
+        self.assertEqual(self.widget._lbl_meta.cget("text"), "Total de amostras: 7")
+        self._update(completed_count=1)
+        self.assertEqual(self.widget._lbl_meta.cget("text"), "Total de amostras: 1")
+
+    def test_total_is_below_error_actions(self) -> None:
+        self._update(has_error=True, extra_count=0, has_repeat_problem=True, completed_count=3)
+        self.widget.update_idletasks()
+        self.assertTrue(self.widget._btn_repeat.winfo_ismapped())
+        self.assertTrue(self.widget._lbl_meta.winfo_ismapped())
+        self.assertGreater(self.widget._lbl_meta.winfo_rooty(), self.widget._btn_repeat.winfo_rooty())
+
+    def test_files_total_is_number_with_caption_beside_blank_box(self) -> None:
+        self._update(total_folder_files=14, blank_interval=10, blank_since=2, blank_remaining=8)
+        self.widget.update_idletasks()
+        self.assertEqual(self.widget._lbl_files.cget("text"), "14")
+        self.assertEqual(self.widget._lbl_files_caption.cget("text"), "T. arquivos")
+        blank = self.widget._btn_blank
+        self.assertGreaterEqual(self.widget._lbl_files.winfo_rootx(), blank.winfo_rootx() + blank.winfo_width())
+        self.assertGreater(self.widget._lbl_files_caption.winfo_rooty(), self.widget._lbl_files.winfo_rooty())
+
+    def test_secondary_info_is_large_enough_to_read(self) -> None:
+        self._update()
+        self.assertGreaterEqual(self._font_size(self.widget._lbl_prev), 14)
+        self.assertGreaterEqual(self._font_size(self.widget._lbl_prev_caption), 10)
+        self.assertGreaterEqual(self._font_size(self.widget._lbl_meta), 11)
+        self.assertGreaterEqual(self._font_size(self.widget._lbl_files), 14)
+        self.assertGreaterEqual(self._font_size(self.widget._lbl_files_caption), 10)
+    def test_repeat_is_green_and_ignore_is_red_side_by_side(self) -> None:
+        self._update(has_error=True, has_repeat_problem=True, show_fix_button=True, status_text="Erro: Amostra incompleta")
+        self.widget.update_idletasks()
+        repeat, ignore = self.widget._btn_repeat, self.widget._btn_fix
+        self.assertEqual(ignore.cget("text"), "Ignorar")
+        self.assertEqual(repeat.cget("text"), "Repetir")
+        self.assertEqual(repeat.cget("bg"), "#16A34A")
+        self.assertEqual(ignore.cget("bg"), "#DC2626")
+        self.assertTrue(repeat.winfo_ismapped() and ignore.winfo_ismapped())
+        self.assertGreater(ignore.winfo_rootx(), repeat.winfo_rootx())
+        self.assertEqual(ignore.winfo_rooty(), repeat.winfo_rooty())
+
+    def test_panel_button_fills_its_column(self) -> None:
+        self._update()
+        self.widget.update_idletasks()
+        self.assertGreaterEqual(self.widget._btn_open.winfo_width(), self.widget._right_col.winfo_width() - 2)
+
+    def test_blank_title_is_never_clipped(self) -> None:
+        for kwargs in (
+            dict(blank_interval=100, blank_since=1, blank_remaining=99),
+            dict(blank_interval=10, blank_since=10, blank_remaining=0),
+        ):
+            self._update(**kwargs)
+            self.widget.update_idletasks()
+            title = self.widget._lbl_blank_title
+            self.assertGreaterEqual(title.winfo_width(), title.winfo_reqwidth(), title.cget("text"))
+            blank = self.widget._btn_blank
+            self.assertLessEqual(
+                blank.winfo_rootx() + blank.winfo_width(), self.widget.winfo_rootx() + self.widget.winfo_width()
+            )
+
+    def test_current_and_status_columns_are_close(self) -> None:
+        self._update()
+        self.widget.update_idletasks()
+        curr, status = self.widget._curr_col, self.widget._status_col
+        self.assertLessEqual(curr.winfo_width(), self.widget._px(170))
+        gap = status.winfo_rootx() - (curr.winfo_rootx() + curr.winfo_width())
+        self.assertLessEqual(gap, self.widget._px(20))
+
 if __name__ == "__main__":
     unittest.main()

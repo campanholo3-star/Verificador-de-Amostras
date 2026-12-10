@@ -385,8 +385,10 @@ class SampleVerifierApp(tk.Tk):
         self.var_verif_mode = tk.StringVar(value=verif_mode)
         self.var_start = tk.StringVar(value=self._settings.start_sample)
         self.var_end = tk.StringVar(value=self._settings.end_sample)
-        self.var_prefix = tk.StringVar(value=self._settings.batch_prefix)
+        self.var_prefix = tk.StringVar(value="")  # campo removido da tela: sem prefixo
         self.var_step = tk.IntVar(value=self._settings.step)
+        if normalized_files_mode == "both":  # opção "6 a 7" removida da tela
+            normalized_files_mode = "inno"
         self.var_files_mode = tk.StringVar(value=normalized_files_mode)
         self.var_custom_min = tk.IntVar(value=self._settings.custom_min_files)
         self.var_custom_max = tk.IntVar(value=self._settings.custom_max_files)
@@ -692,6 +694,8 @@ class SampleVerifierApp(tk.Tk):
         wrap = tk.Frame(tab, bg=self._BG, padx=16, pady=12)
         wrap.pack(fill="both", expand=True)
 
+        self._entry_folder_monitor = self._build_folder_card(wrap)
+
         cards_row = tk.Frame(wrap, bg=self._BG)
         cards_row.pack(fill="x")
         for col in range(5):
@@ -833,16 +837,28 @@ class SampleVerifierApp(tk.Tk):
         wrap = tk.Frame(tab, bg=self._BG, padx=16, pady=12)
         wrap.pack(fill="both", expand=True)
 
-        # Pasta monitorada
-        folder_card = self._card(wrap)
-        folder_card.pack(fill="x", pady=(0, 10))
-        self._lbl(folder_card, "Pasta com os arquivos (Excel / CSV)", 11, True, "#F8FAFC").pack(anchor="w")
-        folder_row = tk.Frame(folder_card, bg=self._CARD)
-        folder_row.pack(fill="x", pady=(8, 0))
-        self._entry_folder = self._entry(folder_row, self.var_folder)
-        self._entry_folder.pack(side="left", fill="x", expand=True, ipady=6)
+        self._entry_folder = self._build_folder_card(wrap)
+
+        grid_frame = tk.Frame(wrap, bg=self._BG)
+        grid_frame.pack(fill="x")
+        grid_frame.columnconfigure(0, weight=1, uniform="cfg_half")
+        grid_frame.columnconfigure(1, weight=1, uniform="cfg_half")
+
+        self._build_lot_card(grid_frame)
+        self._build_sensor_card(grid_frame)
+        self._build_blank_config_card(wrap)
+
+    def _build_folder_card(self, parent: tk.Misc) -> tk.Entry:
+        """Seletor da pasta monitorada (usado nas abas Monitor e Configuração)."""
+        card = self._card(parent)
+        card.pack(fill="x", pady=(0, 10))
+        row = tk.Frame(card, bg=self._CARD)
+        row.pack(fill="x")
+        self._lbl(row, "Pasta com os arquivos", 11, True, "#F8FAFC").pack(side="left", padx=(0, 12))
+        entry = self._entry(row, self.var_folder)
+        entry.pack(side="left", fill="x", expand=True, ipady=6)
         tk.Button(
-            folder_row,
+            row,
             text="Procurar…",
             font=(self._FONT, 10, "bold"),
             fg="#FFFFFF",
@@ -855,15 +871,7 @@ class SampleVerifierApp(tk.Tk):
             cursor="hand2",
             command=self._browse_folder,
         ).pack(side="left", padx=(8, 0))
-
-        grid_frame = tk.Frame(wrap, bg=self._BG)
-        grid_frame.pack(fill="x")
-        grid_frame.columnconfigure(0, weight=1, uniform="cfg_half")
-        grid_frame.columnconfigure(1, weight=1, uniform="cfg_half")
-
-        self._build_lot_card(grid_frame)
-        self._build_sensor_card(grid_frame)
-        self._build_blank_config_card(wrap)
+        return entry
 
     def _build_lot_card(self, grid_frame: tk.Misc) -> None:
         lot_card = self._card(grid_frame)
@@ -904,10 +912,7 @@ class SampleVerifierApp(tk.Tk):
         self._entry_end.pack(side="left", ipady=4)
         self._lbl(range_box, "(final opcional)", 9, fg="#94A3B8").pack(side="left", padx=(8, 0))
 
-        prefix_box = row(3, "Prefixo / texto")
-        self._entry(prefix_box, self.var_prefix, 16).pack(side="left", ipady=4)
-
-        dir_box = row(4, "Direção")
+        dir_box = row(3, "Direção")
         dir_group = self._segment_group(dir_box)
         dir_group.pack(anchor="w")
         self._radio_step_up = self._segment(dir_group, "Crescente +1", self.var_step, 1)
@@ -915,7 +920,7 @@ class SampleVerifierApp(tk.Tk):
         self._radio_step_down = self._segment(dir_group, "Decrescente −1", self.var_step, -1)
         self._radio_step_down.pack(side="left")
 
-        name_box = row(5, "Leitura do nome")
+        name_box = row(4, "Leitura do nome")
         self._combo_ext = ttk.Combobox(
             name_box,
             state="readonly",
@@ -944,7 +949,7 @@ class SampleVerifierApp(tk.Tk):
         files_row.grid(row=1, column=1, sticky="w", padx=(8, 0))
         files_group = self._segment_group(files_row)
         files_group.pack(anchor="w")
-        for val, text in (("inno", "Inno (7)"), ("texas", "Texas (6)"), ("both", "6 a 7"), ("custom", "Outro")):
+        for val, text in (("inno", "Inno (7)"), ("texas", "Texas (6)"), ("custom", "Outro")):
             self._segment(files_group, text, self.var_files_mode, val, self._update_custom_bounds_state).pack(
                 side="left", padx=(0, 1)
             )
@@ -957,11 +962,6 @@ class SampleVerifierApp(tk.Tk):
         self._lbl(self._custom_bounds_frame, "a", 9, fg="#94A3B8").pack(side="left", padx=4)
         self._spin_max = self._spin(self._custom_bounds_frame, self.var_custom_max, 1, 30, 4)
         self._spin_max.pack(side="left")
-
-        self._lbl(sensor_card, "Alertar extras (vírgula)").grid(row=2, column=0, sticky="w", pady=(12, 0))
-        self._entry(sensor_card, self.var_extra_kw, 24, "#FCA5A5").grid(
-            row=2, column=1, sticky="ew", padx=(8, 0), pady=(12, 0), ipady=4
-        )
 
         opts_box = tk.Frame(sensor_card, bg=self._CARD)
         opts_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
@@ -1219,8 +1219,8 @@ class SampleVerifierApp(tk.Tk):
             folder_path = Path(folder_str)
             if not folder_str or not folder_path.exists() or not folder_path.is_dir():
                 self._toggle.set_state(False, notify=False)
-                self._notebook.select(self._tab_config)
-                self._entry_folder.focus_set()
+                on_config = self._notebook.select() == str(self._tab_config)
+                (self._entry_folder if on_config else self._entry_folder_monitor).focus_set()
                 self._set_footer("Selecione uma pasta válida antes de ligar o monitoramento.", is_error=True)
                 return
 
@@ -1686,15 +1686,9 @@ class SampleVerifierApp(tk.Tk):
         is_auto_mode = cfg is not None and cfg.sequence_mode == "automatic"
         ok_prefix = "Automático" if is_auto_mode else "Em sequência"
 
-        show_fix_button = (
-            floating_has_error
-            and floating_extra_count == 0
-            and any(
-                a.kind in ("sequence_break", "unrecognized")
-                or (a.kind == "repetition" and not is_auto_mode)
-                for a in floating_alerts
-            )
-        )
+        # "Ignorar" (silencia o erro na caixa e o deixa no Painel) vale para qualquer erro,
+        # exceto enquanto houver combine a excluir.
+        show_fix_button = floating_has_error and floating_extra_count == 0
 
         if self._floating is not None and self._floating.winfo_exists():
             done_text = f"{completed_count} concluída{'' if completed_count == 1 else 's'}"
@@ -1720,6 +1714,10 @@ class SampleVerifierApp(tk.Tk):
             else:
                 status_text = f"{ok_prefix} · {done_text}"
 
+            # Histórico: amostras já passadas, da mais recente para a mais antiga
+            floating_history = tuple(
+                rec.display_id for rec in sorted(result.samples, key=lambda r: r.index, reverse=True) if not rec.is_current
+            )
             self._floating.update_state(
                 current_sample=result.current_sample,
                 previous_sample=result.previous_sample,
@@ -1736,6 +1734,8 @@ class SampleVerifierApp(tk.Tk):
                 blank_since=blank_since,
                 blank_remaining=blank_remaining,
                 force_shake=new_error_occurred,
+                history=floating_history,
+                completed_count=completed_count,
             )
 
         if new_error_occurred and self.var_sound.get() and self._toggle.is_on:
