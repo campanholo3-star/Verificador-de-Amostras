@@ -360,6 +360,7 @@ class SampleVerifierApp(tk.Tk):
             self._settings.blank_baseline_folder,
             self._settings.folder_path,
         )
+        self._blank_baseline_folder: str = self._settings.folder_path
         self._blank_alerted: bool = False
 
         self._init_vars()
@@ -1117,9 +1118,18 @@ class SampleVerifierApp(tk.Tk):
         self._settings.warn_unrecognized = bool(self.var_warn_unrec.get())
         self._settings.sound_alert = bool(self.var_sound.get())
         self._settings.blank_interval_samples = self._read_blank_interval()
+        self._sync_blank_baseline_folder()
         self._settings.blank_baseline_completed = self._blank_baseline_completed
-        self._settings.blank_baseline_folder = self._clean_folder_str()
+        self._settings.blank_baseline_folder = self._blank_baseline_folder
         return self._settings
+
+    def _sync_blank_baseline_folder(self) -> None:
+        """Zera a base do Branco quando a pasta muda e passa a associá-la à pasta atual."""
+        folder = self._clean_folder_str()
+        self._blank_baseline_completed = resolve_blank_baseline(
+            self._blank_baseline_completed, self._blank_baseline_folder, folder
+        )
+        self._blank_baseline_folder = folder
 
     def _read_blank_interval(self) -> int:
         try:
@@ -1133,7 +1143,9 @@ class SampleVerifierApp(tk.Tk):
         since_blank, remaining, adjusted_base = compute_blank_progress(
             completed_count, interval, self._blank_baseline_completed
         )
-        self._blank_baseline_completed = adjusted_base
+        if self._last_result is not None:
+            # Sem análise ainda, a contagem é 0 e ajustar a base a apagaria a base restaurada.
+            self._blank_baseline_completed = adjusted_base
         return (interval, completed_count, since_blank, remaining)
 
     def _on_blank_interval_changed(self, _event: tk.Event | None = None) -> None:
