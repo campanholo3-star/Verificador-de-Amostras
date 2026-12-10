@@ -1709,7 +1709,7 @@ class SampleVerifierApp(tk.Tk):
         )
 
         is_auto_mode = cfg is not None and cfg.sequence_mode == "automatic"
-        ok_prefix = "AUTOMÁTICO" if is_auto_mode else "EM SEQUÊNCIA"
+        ok_prefix = "Automático" if is_auto_mode else "Em sequência"
 
         show_fix_button = (
             floating_has_error
@@ -1722,27 +1722,28 @@ class SampleVerifierApp(tk.Tk):
         )
 
         if self._floating is not None and self._floating.winfo_exists():
+            done_text = f"{completed_count} concluída{'' if completed_count == 1 else 's'}"
             if floating_has_error:
                 if floating_extra_count > 0:
-                    noun = "EXTRA" if floating_extra_count == 1 else "EXTRAS"
-                    status_text = f"ERRO: {floating_extra_count} ARQ. {noun} (COMBINE)"
+                    noun = "arquivo" if floating_extra_count == 1 else "arquivos"
+                    status_text = f"Erro: {floating_extra_count} {noun} combine na pasta"
                 else:
-                    status_text = f"ERRO: {floating_alerts[0].title.upper()}"
+                    status_text = f"Erro: {floating_alerts[0].title}"
             elif muted_count > 0:
-                status_text = f"ERRO NO PAINEL ({muted_count}) • {completed_count} CONCL."
+                status_text = f"Erro no painel ({muted_count}) · {done_text}"
             elif self._just_corrected:
-                status_text = f"CORRIGIDO • {completed_count} CONCL. ({total_folder_files} ARQS)"
+                status_text = f"Corrigido · {done_text} ({total_folder_files} arquivos)"
             elif batch_complete:
-                status_text = f"LOTE COMPLETO • {completed_count} CONCLUÍDA(S)"
+                status_text = f"Lote completo · {done_text}"
             elif is_pending and pending_sample is not None:
                 status_text = (
-                    f"LENDO {pending_sample.display_id} "
-                    f"({pending_sample.file_count}/{result.expected_label}) • AGUARDANDO..."
+                    f"Lendo {pending_sample.display_id} "
+                    f"({pending_sample.file_count}/{result.expected_label}) · aguardando"
                 )
             elif result.total_samples == 0:
-                status_text = f"{ok_prefix} • AGUARDANDO ARQUIVOS"
+                status_text = f"{ok_prefix} · aguardando arquivos"
             else:
-                status_text = f"{ok_prefix} • {completed_count} CONCLUÍDA(S)"
+                status_text = f"{ok_prefix} · {done_text}"
 
             self._floating.update_state(
                 current_sample=result.current_sample,

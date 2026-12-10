@@ -1,0 +1,65 @@
+import json
+import tempfile
+import tkinter as tk
+import unittest
+from pathlib import Path
+
+from sample_monitor.ui_main import SampleVerifierApp
+
+
+class FloatingStatusTextTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self._tmp.name)
+        self.folder = tmp / "amostras"
+        self.folder.mkdir()
+        cfg = tmp / "config.json"
+        cfg.write_text(
+            json.dumps(
+                {
+                    "folder_path": str(self.folder),
+                    "start_sample": "1000",
+                    "files_per_sample_mode": "custom",
+                    "custom_min_files": 3,
+                    "custom_max_files": 3,
+                    "extraction_mode": "first_block",
+                    "blank_interval_samples": 0,
+                }
+            ),
+            encoding="utf-8",
+        )
+        try:
+            self.app = SampleVerifierApp(config_path=cfg)
+        except tk.TclError as exc:
+            self._tmp.cleanup()
+            raise unittest.SkipTest(f"Tk indisponivel: {exc}")
+        self.app.withdraw()
+        self.app._ensure_floating_widget()
+
+    def tearDown(self) -> None:
+        self.app.destroy()
+        self._tmp.cleanup()
+
+    def _make(self, *names: str) -> None:
+        for name in names:
+            (self.folder / name).write_text("x")
+
+    def _status(self) -> str:
+        self.app._run_analysis_and_update()
+        return self.app._floating._lbl_status.cget("text")
+
+    def test_combine_error_text(self) -> None:
+        self._make("1000_0.csv", "1000_1.csv", "1000_2.csv", "1000_combine.csv")
+        self.assertEqual(self._status(), "Erro: 1 arquivo combine na pasta")
+
+    def test_reading_text(self) -> None:
+        self._make("1000_0.csv", "1000_1.csv", "1000_2.csv", "1001_0.csv", "1001_1.csv")
+        self.assertEqual(self._status(), "Lendo 1001 (2/3) · aguardando")
+
+    def test_in_sequence_text(self) -> None:
+        self._make(*[f"{n}_{i}.csv" for n in (1000, 1001) for i in range(3)])
+        self.assertEqual(self._status(), "Em sequência · 2 concluídas")
+
+
+if __name__ == "__main__":
+    unittest.main()
